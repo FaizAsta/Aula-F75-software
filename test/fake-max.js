@@ -57,7 +57,7 @@ class FakeCable {
       else if (this.opts.slowAck) this.ackLater = true; // read at once it is only an echo; the acknowledgement shows on the next read
       else reply[3] = 0x01;
     }
-    if ([0x13, 0x17, 0x23, 0x72].includes(b[1])) this.expecting = b[8];
+    if ([0x13, 0x17, 0x23].includes(b[1])) this.expecting = b[8]; // (the screen header, 0x72, is followed by the picture on the display interface instead: FakeDisplay)
     this.reply = reply;
   }
 
@@ -143,9 +143,65 @@ class FakeDongle {
 }
 
 
+/**
+ * The F75 Max's screen interface (usage page 0xff68): 4096-byte output reports, each answered with one input report that starts
+ * 01 5a 02. Records every chunk. Options: noAckAfter (stop answering after that many chunks), failAt (sendReport throws on that chunk
+ * number), ackDelayMs, ackFirst (the answer is delivered before sendReport returns, as a fast stack might).
+ */
+class FakeDisplay {
+  constructor(opts = {}) {
+    this.vendorId = 0x0c45;
+    this.productId = 0x800a;
+    this.productName = opts.name ?? 'AULA F75Max';
+    this.collections = [{ usagePage: 0xff68, usage: 0x61 }];
+    this.opened = false;
+    this.opts = opts;
+    this.chunks = []; // every output report written, in order
+    this._l = new Set();
+  }
+
+  async open() {
+    this.opened = true;
+  }
+
+  async close() {
+    this.opened = false;
+  }
+
+  addEventListener(ev, fn) {
+    if (ev === 'inputreport') this._l.add(fn);
+  }
+
+  removeEventListener(ev, fn) {
+    this._l.delete(fn);
+  }
+
+  get listeners() {
+    return this._l.size;
+  }
+
+  _ack() {
+    const r = new Uint8Array(64);
+    r.set([0x01, 0x5a, 0x02]);
+    this._l.forEach((fn) => fn({ reportId: 0, data: new DataView(r.buffer) }));
+  }
+
+  async sendReport(id, data) {
+    assert.equal(id, 0, 'report id 0');
+    const b = Uint8Array.from(data);
+    assert.equal(b.length, 4096, 'an output report on the screen interface is 4096 bytes');
+    const n = this.chunks.length + 1;
+    if (this.opts.failAt === n) throw new Error('Failed to write the output report.');
+    this.chunks.push(b);
+    if (this.opts.noAckAfter !== undefined && n > this.opts.noAckAfter) return;
+    if (this.opts.ackFirst) this._ack();
+    else setTimeout(() => this._ack(), this.opts.ackDelayMs ?? 1);
+  }
+}
+
 /** A fake navigator.hid over a list of devices. */
 function fakeHid(list) {
   return { getDevices: async () => list.slice(), addEventListener() {}, removeEventListener() {} };
 }
 
-module.exports = { FakeCable, FakeDongle, fakeHid };
+module.exports = { FakeCable, FakeDongle, FakeDisplay, fakeHid };

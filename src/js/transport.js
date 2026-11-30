@@ -188,7 +188,7 @@
           if (f.error) break;
           parts.set(f.idx, f.data);
           if (f.idx + 1 >= f.total) {
-            if (parts.size === f.total) return P.joinParts(parts, f.total);
+            if (P.hasAllParts(parts, f.total)) return P.joinParts(parts, f.total); // every number 0 .. total-1, not just that many fragments
             break;
           }
         }

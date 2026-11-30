@@ -250,7 +250,15 @@
   }
 
   async function saveText(name, text) {
-    if (host && host.saveFile) return host.saveFile(name, text);
+    if (host && host.saveFile) {
+      // The app side throws when the file cannot be written (a read-only folder, a full disk). Say so, instead of doing nothing.
+      try {
+        return await host.saveFile(name, text);
+      } catch (_) {
+        toast('Could not save the file. Check that the folder can be written to.', 'bad');
+        return false;
+      }
+    }
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     const a = el('a', { href: url, download: name });
     document.body.append(a);
@@ -261,7 +269,14 @@
   }
 
   async function pickJson() {
-    if (host && host.openFile) return host.openFile();
+    if (host && host.openFile) {
+      try {
+        return await host.openFile();
+      } catch (_) {
+        toast('Could not read that file.', 'bad');
+        return null;
+      }
+    }
     return new Promise((resolve) => {
       const input = $('#bkFile');
       input.value = '';

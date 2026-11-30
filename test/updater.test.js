@@ -244,3 +244,37 @@ test('update dialog buttons do not use a class that the page layout already uses
   assert.ok(js.includes("'upd-act upd-main'"));
   assert.ok(!js.includes("'upd-act main'"), '"main" is the page area: it is laid out as a column and hidden on the start screen');
 });
+
+test('the text of one release is read from its tag, for the What\'s new window', async () => {
+  let asked = '';
+  const fetch = async (url) => {
+    asked = url;
+    return json({ tag_name: 'v1.5.5', body: "## What's new in 1.5.5\n\n- **Fixed:** the knob" });
+  };
+  const r = await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch });
+  assert.equal(asked, 'https://api.github.com/repos/someone/aula-control/releases/tags/v1.5.5');
+  assert.equal(r.status, 'ok');
+  assert.match(r.notes, /Fixed/);
+  const beta = await U.fetchReleaseNotes({ repo: REPO, version: '1.5.3-beta.1', fetch });
+  assert.equal(asked, 'https://api.github.com/repos/someone/aula-control/releases/tags/v1.5.3-beta.1', 'a beta has its own tag');
+  assert.equal(beta.status, 'ok');
+});
+
+test('a release with no text, or no release at all, has nothing to show; a network problem is an error to retry', async () => {
+  const bodyIs = (body, status) => async () => json(body === undefined ? {} : { body }, status);
+  assert.equal((await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: bodyIs('') })).status, 'none');
+  assert.equal((await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: bodyIs(null) })).status, 'none');
+  assert.equal((await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: bodyIs('  \n ') })).status, 'none');
+  assert.equal((await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: bodyIs('x', 404) })).status, 'none');
+  assert.equal((await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: bodyIs('x', 403) })).status, 'error', 'rate limited');
+  assert.equal((await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: bodyIs('x', 500) })).status, 'error');
+  assert.equal((await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: async () => { throw new Error('offline'); } })).status, 'error');
+  assert.equal((await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: async () => ({ ok: true, status: 200, json: async () => { throw new Error('bad'); } }) })).status, 'error');
+  assert.equal((await U.fetchReleaseNotes({ repo: null, version: '1.5.5', fetch: bodyIs('x') })).status, 'none', 'no repository set');
+  assert.equal((await U.fetchReleaseNotes({ repo: REPO, version: 'nightly', fetch: bodyIs('x') })).status, 'none', 'not a version');
+});
+
+test('a huge release text is cut before it reaches the window', async () => {
+  const r = await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: async () => json({ body: 'a'.repeat(50000) }) });
+  assert.ok(r.notes.length <= 6000);
+});

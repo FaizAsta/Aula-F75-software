@@ -279,14 +279,22 @@
     return out;
   }
 
+  /** True when the fragments 0 .. total-1 have all arrived (as many fragments as `total` is not enough: a stray one with another number counts too). */
+  function hasAllParts(parts, total) {
+    if (!(total > 0)) return false;
+    for (let k = 0; k < total; k++) if (!parts.has(k)) return false;
+    return true;
+  }
+
   function joinParts(parts, total) {
+    const part = (k) => parts.get(k) || new Uint8Array(0);
     let n = 0;
-    for (let k = 0; k < total; k++) n += parts.get(k).length;
+    for (let k = 0; k < total; k++) n += part(k).length;
     const out = new Uint8Array(n);
     let o = 0;
     for (let k = 0; k < total; k++) {
-      out.set(parts.get(k), o);
-      o += parts.get(k).length;
+      out.set(part(k), o);
+      o += part(k).length;
     }
     return out;
   }
@@ -581,7 +589,7 @@
     FACTORY, factoryLed, factoryRgb,
     REPORT_ID, PACKET_LEN, CHUNK, LED_SIZE, CMD, OFF, MODE_CUSTOM, MODE_OFF, LEVEL_MAX, BRIGHT_CAP, PALETTE_SLOTS, MULTICOLOR,
     DEVICES, deviceFor, maxModel, heModel, EFFECTS, EFFECT_OFF, effectOf, SLEEP_OPTIONS,
-    checksum, buildPacket, normalizeInput, parseFragment, splitChunks, joinParts,
+    checksum, buildPacket, normalizeInput, parseFragment, splitChunks, joinParts, hasAllParts,
     isValidLed, slotByte, getMode, setMode, getBrightness, setBrightness, levelShare, dimColors, getSpeed, setSpeed,
     getColorIndex, setColorIndex, effectiveColorIndex, settleColor, prepareLedForWrite, editsColour, keepLedFor, sameLed, buildSave,
     getSleepValue, setSleepValue,

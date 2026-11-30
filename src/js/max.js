@@ -23,14 +23,16 @@
  * acknowledgements.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./protocol.js'));
-  else root.AulaMax = factory(root.AulaProtocol);
-})(typeof self !== 'undefined' ? self : globalThis, function (P) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./protocol.js'), require('./maxscreen.js'));
+  else root.AulaMax = factory(root.AulaProtocol, root.AulaMaxScreen);
+})(typeof self !== 'undefined' ? self : globalThis, function (P, SCREEN) {
   'use strict';
 
   const IDS = {
     cable: { vid: 0x0c45, pid: 0x800a, page: 0xff13, label: 'USB-C cable' },
     dongle: { vid: 0x05ac, pid: 0x024f, page: 0xff60, label: '2.4G dongle' },
+    // The screen's own interface on the same USB-C connection: 4096-byte output reports (maxscreen.js). Not a link to write lighting with.
+    display: { vid: 0x0c45, pid: 0x800a, page: SCREEN.DISPLAY_PAGE, label: 'screen interface' },
   };
   const PACKET = 64; // USB-C command size
   const REPORT = 32; // 2.4G report size
@@ -244,6 +246,20 @@
     return [begin(), step('select settings', command(0x17, { 2: 1, 8: 1 }), 'ack'), step('settings', p, 'send'), apply()];
   }
 
+  /**
+   * The two command-interface halves of a screen upload. The picture itself goes over the display interface between them
+   * (DisplayLink.sendChunks). The header names the slot and the number of 4096-byte chunks (u16, little-endian, at bytes 8..9). The
+   * commit is not soft: the keyboard answers 01 when it took the picture and something else when the data never arrived, and that
+   * must not be called a success.
+   */
+  function screenSteps(chunks) {
+    if (!(chunks >= 1 && chunks <= 0xffff)) throw new MaxError(`A screen upload of ${chunks} chunks is not possible.`);
+    return {
+      before: [begin(), step('screen header', command(0x72, { 2: SCREEN.SLOT, 8: chunks & 0xff, 9: chunks >> 8 }), 'ack')],
+      after: [step('screen commit', command(0x02), 'ack')],
+    };
+  }
+
   /** The keyboard accepted a command: it echoes the op and sets byte 3 to 1. */
   const accepted = (sent, reply) => reply.length > 3 && reply[1] === sent[1] && reply[3] === 0x01;
 
@@ -396,6 +412,90 @@
     }
   }
 
+  /**
+   * The screen interface (usage page 0xff68, USB-C only): the picture goes out as 4096-byte output reports and the keyboard answers
+   * each with one input report that starts 01 5a 02. It needs every chunk answered before the next goes out, so this waits for the
+   * answer. Two writers on this interface at once interleave their chunks and leave the keyboard stuck on its progress screen until
+   * the next complete upload, which is why AULA's own software has to be closed, and why one upload is ever on the wire (MaxSession
+   * runs it through its queue).
+   */
+  class DisplayLink {
+    constructor(device, { ackMs = 4000 } = {}) {
+      this.device = device;
+      this.ackMs = ackMs;
+      this.kind = 'display';
+      this._acks = 0;
+      this._wake = null;
+      this._on = false;
+      this._handler = (e) => {
+        if (!SCREEN.isChunkAck(toBytes(e.data))) return;
+        this._acks++;
+        if (this._wake) this._wake();
+      };
+    }
+
+    async open() {
+      await openDevice(this.device, 'screen interface');
+      if (!this._on) {
+        this.device.addEventListener('inputreport', this._handler);
+        this._on = true;
+        await sleep(40); // reports sent in the first instants after a Windows HID open can be dropped
+      }
+    }
+
+    async close() {
+      try {
+        if (this._on) this.device.removeEventListener('inputreport', this._handler);
+        this._on = false;
+        if (this.device.opened) await this.device.close();
+      } catch (_) {
+        /* already gone */
+      }
+    }
+
+    _waitAck(count) {
+      return new Promise((resolve, reject) => {
+        const end = Date.now() + this.ackMs;
+        const look = () => {
+          if (this._acks >= count) {
+            this._wake = null;
+            return resolve();
+          }
+          if (Date.now() >= end) {
+            this._wake = null;
+            return reject(new MaxError(`The keyboard stopped answering during the picture (${this._acks} of ${count} chunks were acknowledged).`));
+          }
+          this._wake = look;
+          setTimeout(look, 25); // also look on a timer: an answer that came before this started waiting only bumped the count
+        };
+        look();
+      });
+    }
+
+    /** Sends the stream, one chunk at a time, each acknowledged before the next. `onProgress(done, total)` after every chunk. */
+    async sendChunks(stream, onProgress) {
+      if (stream.length % SCREEN.CHUNK !== 0) throw new MaxError('The picture is not a whole number of chunks.');
+      await this.open();
+      this._acks = 0; // answers left over from an earlier upload are not this one's
+      const total = stream.length / SCREEN.CHUNK;
+      for (let i = 0; i < total; i++) {
+        try {
+          await this.device.sendReport(0, stream.subarray(i * SCREEN.CHUNK, (i + 1) * SCREEN.CHUNK));
+        } catch (err) {
+          throw new MaxError(`The screen interface failed during the picture: ${(err && err.message) || err}`);
+        }
+        await this._waitAck(i + 1);
+        if (onProgress) {
+          try {
+            onProgress(i + 1, total);
+          } catch (_) {
+            /* a listener must not break the upload */
+          }
+        }
+      }
+    }
+  }
+
   /** 2.4G dongle: 32-byte output reports, and input reports for the battery. */
   class DongleLink {
     constructor(device, { delayMs = 50 } = {}) {
@@ -531,13 +631,15 @@
      * @param opts.storage   { getItem, setItem }
      * @param opts.delayMs   pause between USB-C reports (the keyboard wants ~35 ms)
      */
-    constructor({ hid, storage, delayMs = 35, waitMs = WAIT_MS } = {}) {
+    constructor({ hid, storage, delayMs = 35, waitMs = WAIT_MS, screenAckMs = 4000 } = {}) {
+      this.screenAckMs = screenAckMs; // how long one chunk of a screen picture may go unanswered
       this.hid = hid || (typeof navigator !== 'undefined' ? navigator.hid : null) || null;
       this.storage = storage || null;
       this.delayMs = delayMs;
       this.waitMs = waitMs;
       this.cable = null;
       this.dongle = null;
+      this.display = null; // the screen interface of the USB-C connection (usage page 0xff68)
       this.battery = { percent: null, at: 0 };
       this.lighting = { ...DEFAULT_LIGHTING, rgb: DEFAULT_LIGHTING.rgb.slice() };
       this.keyColors = new Map();
@@ -595,22 +697,23 @@
       }
       this.pending = []; // interfaces on the F75 Max's ids whose name does not say which model they are
       this.refused = []; // ... and those whose name is another AULA model
-      const find = (id) => {
-        const hits = list.filter((d) => d.vendorId === id.vid && d.productId === id.pid && ((d.collections || []).length === 0 || d.collections.some((c) => c.usagePage === id.page)));
+      const find = (id, track = true) => {
+        // A device with no collection list (a test double) is taken for any interface; the screen interface is only ever a real one.
+        const hits = list.filter((d) => d.vendorId === id.vid && d.productId === id.pid && (id.page === SCREEN.DISPLAY_PAGE ? (d.collections || []).some((c) => c.usagePage === id.page) : (d.collections || []).length === 0 || d.collections.some((c) => c.usagePage === id.page)));
         for (const d of hits) {
           const model = P.maxModel(d.productName);
           if (model === 'max' || (model === 'unknown' && this.confirmed.has(`${id.vid}:${id.pid}`))) return d;
-          (model === 'unknown' ? this.pending : this.refused).push(d);
+          if (track) (model === 'unknown' ? this.pending : this.refused).push(d); // the cable's interfaces already said so: not twice
         }
         return null;
       };
       let changed = false;
-      for (const [kind, Link] of [['cable', CableLink], ['dongle', DongleLink]]) {
-        const d = find(IDS[kind]);
+      for (const [kind, Link] of [['cable', CableLink], ['dongle', DongleLink], ['display', DisplayLink]]) {
+        const d = find(IDS[kind], kind !== 'display');
         const cur = this[kind];
         if (d && (!cur || cur.device !== d)) {
           if (cur) await cur.close();
-          this[kind] = new Link(d, kind === 'cable' ? { delayMs: this.delayMs, waitMs: this.waitMs } : { delayMs: Math.max(this.delayMs, 50) });
+          this[kind] = new Link(d, kind === 'cable' ? { delayMs: this.delayMs, waitMs: this.waitMs } : kind === 'dongle' ? { delayMs: Math.max(this.delayMs, 50) } : { ackMs: this.screenAckMs });
           changed = true;
         } else if (!d && cur) {
           await cur.close();
@@ -624,7 +727,7 @@
 
     async disconnect() {
       if (this.demo) return this.leaveDemo();
-      for (const kind of ['cable', 'dongle']) {
+      for (const kind of ['cable', 'dongle', 'display']) {
         if (this[kind]) await this[kind].close();
         this[kind] = null;
       }
@@ -638,7 +741,7 @@
      */
     async enterDemo() {
       if (this.demo) return true;
-      for (const kind of ['cable', 'dongle']) {
+      for (const kind of ['cable', 'dongle', 'display']) {
         if (this[kind]) await this[kind].close();
         this[kind] = null;
       }
@@ -665,6 +768,7 @@
       this.demo = false;
       this.cable = null;
       this.dongle = null;
+      this.display = null;
       this._real = null;
       if (real) Object.assign(this, real);
       this._emit('presence');
@@ -843,6 +947,49 @@
     }
 
     /**
+     * Puts one picture (32768 bytes of RGB565, see maxscreen.js) on the keyboard's screen. USB-C only. It goes through the same
+     * queue as every other write, so it never overlaps a lighting write. The keyboard shows its own progress screen for about
+     * 1.5 s and keeps the picture in flash. `onProgress(done, total)` is called after every 4096-byte chunk.
+     * A failure leaves the keyboard on its progress screen until the next complete upload, so the screen interface is let go
+     * and opened afresh next time: an answer that arrives late must not be taken for the next upload's first one.
+     */
+    uploadScreen(px, { onProgress } = {}) {
+      return this._run('screen', async () => {
+        if (this.demo) {
+          const total = SCREEN.chunkCount(SCREEN.buildStill(px)); // the progress a real upload shows, chunk by chunk
+          for (let i = 1; i <= total; i++) {
+            await sleep(110);
+            if (onProgress) {
+              try {
+                onProgress(i, total);
+              } catch (_) {
+                /* a listener must not break the upload */
+              }
+            }
+          }
+          return { via: 'demo', confirmed: true, note: 'Demo keyboard: nothing was sent.' };
+        }
+        if (!this.cable) throw new MaxError(this.dongle ? 'The screen needs the USB-C cable: the 2.4G dongle cannot carry pictures.' : 'No F75 Max found.');
+        if (!this.display) throw new MaxError('The keyboard’s screen interface was not found. Plug in the USB-C cable, close AULA’s own software and try again.');
+        const stream = SCREEN.buildStill(px);
+        const { before, after } = screenSteps(SCREEN.chunkCount(stream));
+        try {
+          await this.cable.run(before);
+          await this.display.sendChunks(stream, onProgress);
+          await this.cable.run(after);
+        } catch (err) {
+          await this.display.close();
+          if (err instanceof MaxError) {
+            err.message += ' The keyboard may keep showing its progress bar until a picture goes through completely.';
+            throw err;
+          }
+          throw new MaxError(`The screen upload failed: ${(err && err.message) || err}`);
+        }
+        return { via: 'cable', confirmed: true, note: 'The keyboard accepted the picture.' };
+      });
+    }
+
+    /**
      * Reset keyboard: lighting, response / sleep / key locks and per-key colours back to DEFAULT_LIGHTING and
      * DEFAULT_SETTINGS with an empty per-key table. No reset command of the F75 Max is known, so this is the same writes as
      * Apply, in one queued job. Over USB-C the empty per-key table goes first and the lighting after it (the lighting block is
@@ -914,8 +1061,8 @@
   return {
     IDS, EFFECTS, effect, DIRECTIONS, SLEEP, RESPONSE_NOTES, DEFAULT_LIGHTING, DEFAULT_SETTINGS, KEYS, keyLayout, labelOf,
     PACKET, REPORT, USER_DEFINED, KEY_PACKETS,
-    lightingSteps, userDefinedSteps, keyColorTable, keyColorSteps, settingsSteps, accepted,
+    lightingSteps, userDefinedSteps, keyColorTable, keyColorSteps, settingsSteps, screenSteps, accepted,
     rgbCommitReport, rgbReport, responseReport, batteryQuery, parseBattery, withChecksum,
-    CableLink, DongleLink, DemoCableLink, DemoDongleLink, MaxSession, MaxError,
+    CableLink, DisplayLink, DongleLink, DemoCableLink, DemoDongleLink, MaxSession, MaxError,
   };
 });

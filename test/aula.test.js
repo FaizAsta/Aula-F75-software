@@ -178,6 +178,25 @@ test('transport throws when the keyboard stays silent and ignores bad checksums'
   t.close();
 });
 
+test('transport: a stray fragment with a number out of range does not pass for the missing one (no crash, the read just fails)', async () => {
+  const cmd = P.CMD.GET_LED;
+  const reply = (idx) => P.buildPacket(cmd, 3, idx, 4, [1, 2, 3, 4]);
+  const io = {
+    onReport: null,
+    send: async (p) => {
+      // fragments 0 and 1 of 3, then a stray number 7: three fragments, but fragment 2 never came
+      if (p[1] === cmd) for (const idx of [0, 1, 7]) setTimeout(() => io.onReport && io.onReport(reply(idx)), 0);
+    },
+  };
+  const t = new Transport(io, { timeout: 60 });
+  await assert.rejects(() => t.readBlock(cmd, 0, 1), (err) => err.constructor.name === 'CommError' && /no answer/.test(err.message));
+  t.close();
+  assert.equal(P.hasAllParts(new Map([[0, 1], [1, 1], [7, 1]]), 3), false);
+  assert.equal(P.hasAllParts(new Map([[0, 1], [1, 1], [2, 1]]), 3), true);
+  assert.equal(P.hasAllParts(new Map(), 0), false);
+  assert.equal(P.joinParts(new Map([[0, Uint8Array.of(1, 2)]]), 2).length, 2, 'joinParts copes with a missing part');
+});
+
 // -------------------------------------------------------------------- session
 
 test('session connects, reads settings and records the battery', async () => {

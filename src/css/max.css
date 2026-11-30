@@ -27,6 +27,9 @@
 #maxRoot .ka-exp {
   padding: 10px 14px;
   border-radius: 14px;
+}
+/* Classic: a flat card. Liquid Glass draws its own surface for it (.mx-exp is one of glass.js's PANELS, css/glass.css). */
+html:not(.glass) #maxRoot .ka-exp {
   background: color-mix(in srgb, var(--surface, #181b22) 82%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -34,3 +37,31 @@
 .mx-status { margin: 18px 2px 0; }
 .mx-status[data-s="ok"] { color: var(--ok); }
 .mx-status[data-s="bad"] { color: var(--bad); }
+
+/* ------------------------------------------------------------------------------------------------ Screen cover (maxscreen-ui.js)
+   The F75 Max's 128 x 128 screen: a preview of the cover as the screen will show it, what is playing, and the send button. */
+#mxCoverCard .field-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#mxCoverCard .exp-badge {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, transparent);
+}
+.mx-cover-row { display: flex; align-items: center; gap: 14px; margin: 8px 0 12px; }
+.mx-cover {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: 10px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mx-cover-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mx-cover-text .fh-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.mx-cover-text .hint { margin: 0; }

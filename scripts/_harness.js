@@ -78,12 +78,6 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const FAKES = { 'fake-hid': read('test', 'fake-hid.js'), 'fake-cable': read('test', 'fake-cable.js'), 'fake-max': read('test', 'fake-max.js') };
 const BACKGROUNDS = fs.existsSync(path.join(ROOT, 'src', 'img', 'backgrounds')) ? fs.readdirSync(path.join(ROOT, 'src', 'img', 'backgrounds')).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)) : [];
 
-// The first section of RELEASE_NOTES.md plays the part of "the update on offer" in the Software Update picture.
-function latestNotes() {
-  const text = read('RELEASE_NOTES.md').replace(/<!--[\s\S]*?-->/g, '').trim(); // the note at the top is not a section
-  const parts = text.split(/^## /m).filter(Boolean);
-  return '## ' + (parts[0] || '').trim();
-}
 const previousVersion = (v) => {
   const [a, b, c] = v.split('.').map(Number);
   return c > 0 ? `${a}.${b}.${c - 1}` : b > 0 ? `${a}.${b - 1}.0` : `${a}.0.0`;

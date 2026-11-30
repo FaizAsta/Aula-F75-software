@@ -54,7 +54,7 @@ html.glass {
 html.glass[data-theme="light"] {
   --ag-rim: inset 0 0 0 1px rgb(20 28 50 / 0.06);
 }
-html.glass :is(.group, .help-body):not(.ag-panel) {
+html.glass :is(.group, .help-body, .mx-exp):not(.ag-panel) {
   background: color-mix(in srgb, var(--surface) 30%, transparent);
   box-shadow: var(--ag-rim), 0 10px 26px -18px rgb(0 0 0 / 0.32);
 }

@@ -12,6 +12,7 @@ const pkg = require('./package.json');
 const bgLib = require('./src/js/background.js');
 const bgVideo = require('./bgvideo.js');
 const { usageLine } = require('./usage');
+const { createNowPlaying } = require('./nowplaying');
 const whatsNew = require('./src/js/whatsnew.js');
 const supportLinks = require('./src/js/support-links.js');
 
@@ -108,11 +109,12 @@ let memory = null;
 
 // ---------------------------------------------------------------- what's new
 
-// After an update the page shows a short list of what is new: the bold title of each bullet of this version in
-// RELEASE_NOTES.md (which ships inside the app, so this works offline), never the description. `whatsNewState` is set while
-// that is owed for this run; the version is recorded once the person has seen it (or at once when there is nothing to show),
-// so a window that was closed before it could be read shows it again next time.
-let whatsNewState = null; // { from } or null
+// After an update the page shows what is new: the text written on the GitHub release page of the version that is running
+// (release v<version>), read when the window opens, so nothing about a release is stored inside the app. `whatsNewState` is
+// set while that is owed for this run; the version is recorded once the person has seen it (or at once when the release has
+// no text to show), so a window that was closed before it could be read, or a GitHub that could not be reached, shows it
+// again next time.
+let whatsNewState = null; // { blocks } or null
 
 function recordRunVersion() {
   loadMemory()['aula.lastRunVersion'] = app.getVersion();
@@ -123,7 +125,7 @@ function prepareWhatsNew() {
   try {
     const mem = loadMemory();
     const d = whatsNew.decide(mem['aula.lastRunVersion'] || null, app.getVersion(), Object.keys(mem).length > 0);
-    whatsNewState = d.show ? { from: d.from } : null;
+    whatsNewState = d.show ? {} : null;
     if (d.record) recordRunVersion();
   } catch (_) {
     whatsNewState = null;
@@ -369,6 +371,15 @@ function createTray() {
   );
 }
 
+// ------------------------------------------------------------ now playing
+// What the system media session says is playing, with its cover (nowplaying.js; Windows only). It is only read while the page asks
+// for it (the F75 Max's "Screen cover" setting), and the page is told only when the song, play / pause or the cover changes.
+const nowPlaying = createNowPlaying({
+  onChange: (info) => {
+    if (win && !win.isDestroyed()) win.webContents.send('np:track', info);
+  },
+});
+
 // ---------------------------------------------------------------- HID access
 
 function setupHidPermissions() {
@@ -541,20 +552,24 @@ function registerIpc() {
     return publicSettings();
   });
   ipcMain.handle('host:version', () => app.getVersion());
-  ipcMain.handle('host:whats-new', () => {
-    if (!whatsNewState) return null;
-    let sections = [];
-    try {
-      sections = whatsNew.collect(fs.readFileSync(path.join(__dirname, 'RELEASE_NOTES.md'), 'utf8'), whatsNewState.from, app.getVersion());
-    } catch (_) {
-      sections = [];
+  // null: nothing to show. { retry: true }: GitHub could not be reached just now (the page asks again a little later).
+  // Otherwise { version, blocks }: the release text of this version, as blocks the page draws.
+  ipcMain.handle('host:whats-new', async () => {
+    const state = whatsNewState;
+    if (!state) return null;
+    const version = app.getVersion();
+    if (!state.blocks) {
+      const r = UPDATE_REPO ? await updater.fetchReleaseNotes({ repo: UPDATE_REPO, version, fetch: net.fetch.bind(net) }) : { status: 'none' };
+      if (whatsNewState !== state) return null; // seen or dismissed while the text was being fetched
+      if (r.status === 'error') return { retry: true };
+      state.blocks = r.status === 'ok' ? whatsNew.blocks(whatsNew.stripTitle(r.notes, version)) : [];
     }
-    if (!sections.length) {
+    if (!state.blocks.length) {
       whatsNewState = null;
-      recordRunVersion(); // nothing to announce for this version
+      recordRunVersion(); // nothing is written on the release page: nothing to announce
       return null;
     }
-    return { version: app.getVersion(), sections };
+    return { version, blocks: state.blocks };
   });
   ipcMain.on('host:whats-new-seen', () => {
     if (!whatsNewState) return;
@@ -692,6 +707,12 @@ function registerIpc() {
       return 0;
     }
   });
+  ipcMain.handle('np:start', () => ({ supported: nowPlaying.start(), current: nowPlaying.current() }));
+  ipcMain.handle('np:stop', () => {
+    nowPlaying.stop();
+    return true;
+  });
+  ipcMain.handle('np:current', () => ({ supported: nowPlaying.supported, current: nowPlaying.current() }));
 
   ipcMain.on('host:tray', (_e, text) => {
     if (!tray) return;
@@ -735,6 +756,7 @@ function registerIpc() {
 app.on('second-instance', showWindow);
 app.on('before-quit', () => {
   quitting = true;
+  nowPlaying.stop();
 });
 
 if (gotLock) app.whenReady().then(() => {

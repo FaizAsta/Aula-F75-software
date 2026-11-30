@@ -79,12 +79,6 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const FAKES = { 'fake-hid': read('test', 'fake-hid.js'), 'fake-cable': read('test', 'fake-cable.js'), 'fake-max': read('test', 'fake-max.js') };
 const BACKGROUNDS = fs.existsSync(path.join(ROOT, 'src', 'img', 'backgrounds')) ? fs.readdirSync(path.join(ROOT, 'src', 'img', 'backgrounds')).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)) : [];
 
-// The first section of RELEASE_NOTES.md plays the part of "the update on offer" in the Software Update picture.
-function latestNotes() {
-  const text = read('RELEASE_NOTES.md').replace(/<!--[\s\S]*?-->/g, '').trim(); // the note at the top is not a section
-  const parts = text.split(/^## /m).filter(Boolean);
-  return '## ' + (parts[0] || '').trim();
-}
 const previousVersion = (v) => {
   const [a, b, c] = v.split('.').map(Number);
   return c > 0 ? `${a}.${b}.${c - 1}` : b > 0 ? `${a}.${b - 1}.0` : `${a}.0.0`;
@@ -102,7 +96,11 @@ function pageSetup(cfg, fakes) {
   window.__setMaximized = (m) => winCbs.forEach((cb) => cb({ maximized: !!m }));
   const keep = { closeToTray: true, openAtLogin: false, startMinimized: false, autoUpdate: true };
   const none = () => {};
+  // The media session reader of the desktop app (nowplaying.js): a stand-in the scene below feeds with a cover.
+  window.__npHs = new Set();
+  window.__npEmit = (info) => window.__npHs.forEach((h) => h(info));
   window.aulaHost = {
+    nowPlaying: { onTrack: (cb) => (window.__npHs.add(cb), () => window.__npHs.delete(cb)), start: async () => ({ supported: true, current: null }), stop: async () => true },
     getSettings: async () => ({ ...keep }),
     setSettings: async (patch) => Object.assign(keep, patch),
     version: async () => cfg.version,
@@ -172,9 +170,10 @@ function pageSetup(cfg, fakes) {
   const build = () => {
     const L = window.AulaLayout;
     const mock = (opts) => new window.AulaMock.MockKeyboard({ latency: 14, battery: 78, ledCount: L.requiredLeds() > 96 ? 126 : 96, layoutKeys: L.KEYS.slice(), ...opts });
-    if (cfg.scenario === 'max') {
-      const { FakeCable, FakeDongle } = load('fake-max');
+    if (cfg.scenario === 'max' || cfg.scenario === 'maxscreen') {
+      const { FakeCable, FakeDongle, FakeDisplay } = load('fake-max');
       const list = [new FakeCable(), new FakeDongle({ percent: 77 })];
+      if (cfg.scenario === 'maxscreen') list.push(new FakeDisplay()); // the screen interface of the USB-C connection
       return { getDevices: async () => list.slice(), addEventListener() {}, removeEventListener() {}, requestDevice: async () => [] };
     }
     if (cfg.scenario === 'he') {
@@ -351,17 +350,6 @@ const SHOTS = {
     await wait(900);
     await snap(page, 'start');
     check(page, 'start');
-    await page.ctx.close();
-  },
-
-  async devices() {
-    const page = await open('charging');
-    await page.click('#hmStart');
-    await page.waitForSelector('#hmList .hm-dev');
-    await page.waitForFunction(() => document.querySelectorAll('#hmList .hm-dev').length >= 2, null, { timeout: 15000 });
-    await wait(1800);
-    await snap(page, 'devices');
-    check(page, 'devices');
     await page.ctx.close();
   },
 
@@ -563,8 +551,43 @@ const SHOTS = {
     await enter(page, /F75 Max/i);
     await wait(800);
     await snap(page, 'max');
-    // Known and harmless: while this screen is up, the hidden F75 preview's roundRect() is given a negative radius (arcTo throws).
-    check(page, 'max', /arcTo/);
+    check(page, 'max');
+    await page.ctx.close();
+  },
+
+  // The F75 Max's Keyboard section with the Screen cover card: a simulated Max on its cable, and a cover that is "playing".
+  async maxScreen() {
+    const page = await open('maxscreen');
+    await enter(page, /F75 Max/i);
+    await wait(800);
+    await page.click('#tab-keys');
+    await wait(500);
+    await page.click('#mxCoverOn'); // the feature is off until it is turned on
+    await wait(400);
+    await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 640;
+      c.height = 640;
+      const g = c.getContext('2d');
+      const grad = g.createLinearGradient(0, 0, 640, 640);
+      grad.addColorStop(0, '#ff5f6d');
+      grad.addColorStop(1, '#2b1055');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 640, 640);
+      g.fillStyle = '#ffd166';
+      g.beginPath();
+      g.arc(320, 300, 170, 0, 7);
+      g.fill();
+      window.__npEmit({ key: 'demo', title: 'Midnight City', artist: 'M83', album: 'Hurry Up, We’re Dreaming', app: 'Spotify.exe', playing: true, cover: c.toDataURL('image/png').split(',')[1] });
+    });
+    await wait(900);
+    await page.evaluate(() => {
+      const box = document.getElementById('maxRoot');
+      if (box) box.scrollTop = box.scrollHeight;
+    });
+    await wait(400);
+    await snap(page, 'max-screen');
+    check(page, 'max-screen');
     await page.ctx.close();
   },
 
@@ -573,18 +596,12 @@ const SHOTS = {
     const page = await open('he');
     await enter(page, /F75 HE/i);
     await wait(800);
-    await snap(page, 'he');
     await tab(page, 'perkey');
     await page.click('#mxFillAll'); // Playwright scrolls the page to reach the button, and the next tab opens at the same scroll position
     await wait(700);
     await toTop(page);
     await snap(page, 'he-perkey');
-    await tab(page, 'keys');
-    await wait(500);
-    await toTop(page);
-    await snap(page, 'he-keyboard');
-    // Known and harmless: while this screen is up, the hidden F75 preview's roundRect() is given a negative radius (arcTo throws).
-    check(page, 'he', /arcTo/);
+    check(page, 'he');
     await page.ctx.close();
   },
 

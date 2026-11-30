@@ -191,7 +191,7 @@ b { font-weight: 600; }
 :root.has-picture { --glass: 70%; --glass-hi: 80%; }
 /* The small grey text (hints, labels) would sink into a bright picture seen through a dark panel, so inside the panels it is a
    little lighter. Only on dark: on the light theme the panels are white and that text is already dark. */
-:root.has-picture:not([data-theme="light"]) :is(.group, .help-body, .effect) { --muted: #bcc2d1; --faint: #8d94a6; }
+:root.has-picture:not([data-theme="light"]) :is(.group, .help-body, .effect, .mx-exp) { --muted: #bcc2d1; --faint: #8d94a6; }
 .has-picture .group,
 .has-picture .help-body,
 .has-picture .effect { background: color-mix(in srgb, var(--surface) var(--glass), transparent); }

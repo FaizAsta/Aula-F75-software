@@ -263,6 +263,87 @@ def _font(size, bold=True):
         return ImageFont.load_default()
 
 
+def logo_mask(wid, hgt, x, y, h, ss=4):
+    """The AULA wordmark as a coverage mask (0..1) on a wid x hgt window: its left edge at x, its middle line at y and its capitals
+    h pixels tall (all in pixels of the window). The real name is drawn with a lambda for each A (no crossbar, a pointed top and
+    legs that taper to a point), and a wide round U and L. Returns the mask and the mark's width in pixels."""
+    k = ss
+    img = Image.new('L', (wid * k, hgt * k), 0)
+    dr = ImageDraw.Draw(img)
+    H = h * k
+    X = x * k
+    yt, yb = y * k - H / 2, y * k + H / 2
+    sw = 0.15 * H  # stroke
+    gap = 0.30 * H
+    wA, wU, wL = 1.22 * H, 0.90 * H, 0.72 * H
+
+    def lam(x0):
+        ax = x0 + wA / 2
+        # outer edge to the point at the top, then the inner edge back down: the legs are thinner at the feet
+        dr.polygon([(x0, yb), (ax - 0.02 * H, yt), (ax + 0.02 * H, yt), (x0 + wA, yb), (x0 + wA - 0.95 * sw, yb), (ax, yt + 1.55 * sw), (x0 + 0.95 * sw, yb)], fill=255)
+
+    lam(X)
+    x1 = X + wA + gap
+    # U: two uprights and a round bottom
+    r = wU / 2 - sw / 2
+    cx, cy = x1 + wU / 2, yb - r - sw / 2
+    dr.rectangle([x1, yt, x1 + sw, cy], fill=255)
+    dr.rectangle([x1 + wU - sw, yt, x1 + wU, cy], fill=255)
+    dr.arc([cx - r - sw / 2, cy - r - sw / 2, cx + r + sw / 2, cy + r + sw / 2], 0, 180, fill=255, width=int(round(sw)))
+    x2 = x1 + wU + gap
+    # L
+    dr.rectangle([x2, yt, x2 + sw, yb], fill=255)
+    dr.rectangle([x2, yb - sw, x2 + wL, yb], fill=255)
+    x3 = x2 + wL + gap
+    lam(x3)
+    total = (x3 + wA - X) / k
+    m = np.asarray(img.resize((wid, hgt), Image.LANCZOS), np.float32) / 255.0
+    return m, total
+
+
+def add_logo(S, lg):
+    """The AULA name and its light bar, on the real board's black glass panel: a long rounded inset on the case right of Enter,
+    under the Print / Insert / Delete block. `lg` = { panel: {x, y, w, h}, mark: {x, h}, bar: {x, len, h} } in key units, y being the
+    panel's middle line. The panel is a little glossy and stands a hair above the plate; the name is printed on it in white and the
+    bar is a pale grey groove (the app draws its light over it)."""
+    R = S.R
+    pn = lg['panel']
+    zt = 0.04  # how far the panel stands above the plate
+    gy = pn['y'] + KAPPA * (ZP + zt)
+    hw, hh = pn['w'] / 2, pn['h'] / 2
+    cx = pn['x'] + hw
+    win = S.win(pn['x'] - 0.2, gy - hh - 0.2, pn['x'] + pn['w'] + 0.2, gy + hh + 0.2)
+    if win is None:
+        return
+    sl, X, Y = win
+    sd = sd_rrect(X, Y, cx, gy, hw, hh, hh)
+    ch = 0.022
+    zi = ZP + zt * np.clip(-sd / ch, 0, 1)
+    zi = np.where(sd < 0, zi, 0).astype(np.float32)
+    hsl = S.h[sl]
+    np.maximum(hsl, zi, out=hsl)
+    inside = sd < -0.4 * ch
+    S.paint(sl, inside, alb=lin(lg.get('glass', '#101215')), rough=0.2, metal=0.0, grain=0.04, mid=3)
+    # the bar's groove
+    bar = lg.get('bar')
+    if bar:
+        bsd = sd_rrect(X, Y, bar['x'] + bar['len'] / 2, gy, bar['len'] / 2, bar['h'] / 2, bar['h'] / 2)
+        S.paint(sl, (bsd < 0) & inside, alb=lin(lg.get('groove', '#4b5159')), rough=0.3, metal=0.0, grain=0.03, mid=3)
+    # the name
+    mk = lg.get('mark')
+    if mk:
+        hgt, wid = X.shape
+        c0 = int(round((X[0, 0] - S.x0) * R - 0.5))
+        r0 = int(round((Y[0, 0] - S.y0) * R - 0.5))
+        xpx = (mk['x'] - S.x0) * R - c0
+        ypx = (gy - S.y0) * R - r0
+        cov, _ = logo_mask(wid, hgt, xpx, ypx, mk['h'] * R)
+        cov = (cov * 0.92)[..., None]
+        ink = lin(lg.get('ink', '#eef0f4'))
+        cur = S.alb[sl]
+        S.alb[sl] = cur * (1 - cov) + ink[None, None, :] * cov
+
+
 def screen_face(pw, ph, ui):
     """What the F75 Max's screen shows, as a (ph, pw, 3) picture in display values 0..1: the date and the battery along the top,
     the time in big figures, and a row of little boxes for the connection mode and the lock lights, as on the real board."""
@@ -462,6 +543,10 @@ def build_base(S, skin, model, mb):
         hs = S.h[s2]
         hs[sm] = ZP - 0.05 + np.clip(-ssd[sm] * -1, 0, 0)  # flat floor
         S.paint(s2, sm, alb=slot, rough=0.6, metal=0.0, grain=0.2, mid=4)
+
+    # the AULA name (F87)
+    if skin.get('logo'):
+        add_logo(S, skin['logo'])
 
     # knob
     if model.get('knob') and skin.get('knob'):

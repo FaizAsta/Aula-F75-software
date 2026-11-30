@@ -41,7 +41,11 @@
 .upd-notes { font-size: 14px; line-height: 1.5; }
 .upd-notes h4 { margin: 16px 0 6px; font-size: 17px; }
 .upd-notes p { margin: 8px 0; }
-.upd-notes ul { margin: 6px 0 10px; padding-left: 20px; }
+.upd-notes h5 { margin: 14px 0 4px; font-size: 15px; font-weight: 600; }
+.upd-notes ul, .upd-notes ol { margin: 6px 0 10px; padding-left: 20px; }
+.upd-notes li.sub { margin-left: 18px; }
+.upd-notes code { padding: 1px 5px; border-radius: 5px; background: var(--line); font-size: 13px; }
+.upd-notes pre { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: var(--line); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .upd-notes li { margin: 5px 0; }
 .upd-notes .none { color: var(--muted); }
 

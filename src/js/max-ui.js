@@ -153,6 +153,7 @@
     if (!root || !shell) return null;
 
     let active = false;
+    let screenCard = null; // the F75 Max's "Screen cover" card (maxscreen-ui.js), built with its Keyboard page
     let tab = 'lighting'; // which section of the Max screen is showing: lighting | perkey | keyboard
     const sel = new Set(); // the keys picked with the Select tool on the Per-key page (lights, as on the F75 screen)
     let missed = 0;
@@ -284,6 +285,9 @@
 
     /** The F75 Max's Keyboard page: key response, sleep and the key locks (what the app last sent: the Max cannot be read back). */
     function buildSettingsPage() {
+      // The screen is the F75 Max's (128 x 128, USB-C only); it has its own card under the settings.
+      if (screenCard) screenCard.stop();
+      screenCard = FAM.id === 'max' && window.AulaMaxScreenUI ? window.AulaMaxScreenUI.create({ max, el, storage, toast, host: window.aulaHost }) : null;
       refs.resp = seg('mxResp', 5, ['1', '2', '3', '4', '5'], 'Key response', (v) => max.setSettings({ response: v + 1 }));
       refs.sleep = el('select', { class: 'select', id: 'mxSleep', 'aria-label': 'Lights and keyboard go to sleep after' });
       for (const o of MX.SLEEP) refs.sleep.append(el('option', { value: o.value, text: o.label }));
@@ -306,7 +310,8 @@
             toggle('mxFn', 'Swap F-keys and media keys', 'fnSwitch'),
             el('div', { class: 'field' },
               el('p', { class: 'hint first', text: 'The keyboard cannot be asked what it holds, so Apply writes all of these from what this app last sent. Over 2.4G only response, sleep and the F-key swap are sent; the key locks need the USB-C cable.' }),
-              el('div', { class: 'btn-row' }, refs.applyS)))));
+              el('div', { class: 'btn-row' }, refs.applyS)))),
+        screenCard ? el('div', { class: 'split split-even' }, screenCard.node) : null);
     }
 
     /**
@@ -337,7 +342,7 @@
     function build() {
       root.textContent = '';
       // same note row as the F75's experimental Keys page; the title row is gone (the tabs and the picture say where you are)
-      refs.exp = el('div', { class: 'ka-exp' },
+      refs.exp = el('div', { class: 'ka-exp mx-exp' },
         el('span', { class: 'exp-badge', text: 'Experimental' }),
         el('p', { class: 'hint', text: FAM.note }));
 
@@ -978,6 +983,7 @@
       relabel(true);
       root.hidden = false;
       render();
+      if (screenCard) screenCard.start(); // reads what is playing for as long as this screen is open
       // The F75 HE can be read: start from what the keyboard holds rather than from what the app last sent.
       if (FAM.readBack) max.sync().then(() => max.pollBattery()).then(render).catch(() => {});
       else max.pollBattery().then(render);
@@ -994,6 +1000,10 @@
 
     /** Takes this screen's pieces out of the shared panel and the picture (the next keyboard builds its own). */
     function unbuild() {
+      if (screenCard) {
+        screenCard.stop();
+        screenCard = null;
+      }
       root.textContent = '';
       for (const k of Object.keys(refs)) delete refs[k];
     }

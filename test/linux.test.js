@@ -64,7 +64,7 @@ test('the workflow starts on any upload to main, unpacks a new zip into main, bu
   assert.match(wf, /dist\/\*\.tar\.gz/, 'the Linux .tar.gz goes on the release with the AppImage and the .deb');
   assert.match(wf, /linux\/99-aula-control\.rules/);
   assert.match(wf, /printf "## What's new in %s\\n" "\$VERSION"/, 'the release text is only the header of this version');
-  assert.doesNotMatch(wf, /--notes-file RELEASE_NOTES\.md/, 'the older sections of RELEASE_NOTES.md must not become the release text');
+  assert.doesNotMatch(wf, /RELEASE_NOTES/, 'no release notes file: the description is written on the release page and the app shows it');
   assert.match(wf, /git push origin dev/);
   assert.match(wf, /git rm -q "\$ZIP"/);
 });

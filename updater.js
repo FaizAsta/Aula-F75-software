@@ -170,6 +170,36 @@ async function checkForUpdate({ repo, current, installable, fetch }) {
 }
 
 /**
+ * The text written on the GitHub release page of one version (release tag v<version>), for the "What's new" window after an
+ * update. Resolves to { status: 'ok', notes } (the release exists and has a text), { status: 'none' } (no such release, or
+ * nothing written on it) or { status: 'error' } (GitHub could not be reached or answered with a failure: worth asking again
+ * later). Only GitHub's own API address of the repository is contacted, and the text is cut at NOTES_MAX characters.
+ */
+async function fetchReleaseNotes({ repo, version, fetch }) {
+  const v = parseVersion(version);
+  if (!repo || !v) return { status: 'none' };
+  let res;
+  try {
+    res = await fetch(`https://api.github.com/repos/${repo}/releases/tags/v${encodeURIComponent(formatVersion(v))}`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': AGENT },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (_) {
+    return { status: 'error' };
+  }
+  if (res.status === 404) return { status: 'none' };
+  if (!res.ok) return { status: 'error' };
+  let body;
+  try {
+    body = await res.json();
+  } catch (_) {
+    return { status: 'error' };
+  }
+  const notes = String((body && body.body) || '').slice(0, NOTES_MAX);
+  return notes.trim() ? { status: 'ok', notes } : { status: 'none' };
+}
+
+/**
  * Downloads `asset` to `dest`. The file is written as dest + '.part' and only renamed once it is complete and, when GitHub
  * lists a checksum for it, matches it. Rejects with an AbortError when `signal` fires; any failure removes the partial file.
  */
@@ -210,4 +240,4 @@ async function download({ asset, dest, fetch, onProgress, signal }) {
   return dest;
 }
 
-module.exports = { parseRepo, parseVersion, formatVersion, isNewer, validDownloadUrl, pickRelease, checkForUpdate, download };
+module.exports = { parseRepo, parseVersion, formatVersion, isNewer, validDownloadUrl, pickRelease, checkForUpdate, fetchReleaseNotes, download };

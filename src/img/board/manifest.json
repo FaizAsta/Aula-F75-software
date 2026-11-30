@@ -125,9 +125,16 @@
    }
   },
   "f87": {
+   "base": {
+    "file": "f87-base.webp",
+    "w": 3888,
+    "h": 1661,
+    "ox": 192.0,
+    "oy": 192.0
+   },
    "caps": {
-    "1|orange": {
-     "file": "cap-f87-1-orange.webp",
+    "1|gold": {
+     "file": "cap-f87-1-gold.webp",
      "w": 288,
      "h": 288
     },
@@ -136,9 +143,19 @@
      "w": 288,
      "h": 288
     },
-    "2|orange": {
-     "file": "cap-f87-2-orange.webp",
+    "1|black": {
+     "file": "cap-f87-1-black.webp",
+     "w": 288,
+     "h": 288
+    },
+    "2|black": {
+     "file": "cap-f87-2-black.webp",
      "w": 480,
+     "h": 288
+    },
+    "1.5|black": {
+     "file": "cap-f87-1.5-black.webp",
+     "w": 384,
      "h": 288
     },
     "1.5|-": {
@@ -146,43 +163,36 @@
      "w": 384,
      "h": 288
     },
-    "1.75|-": {
-     "file": "cap-f87-1.75--.webp",
+    "1.75|black": {
+     "file": "cap-f87-1.75-black.webp",
      "w": 432,
      "h": 288
     },
-    "2.25|orange": {
-     "file": "cap-f87-2.25-orange.webp",
+    "2.25|gold": {
+     "file": "cap-f87-2.25-gold.webp",
      "w": 528,
      "h": 288
     },
-    "2.25|-": {
-     "file": "cap-f87-2.25--.webp",
+    "2.25|black": {
+     "file": "cap-f87-2.25-black.webp",
      "w": 528,
      "h": 288
     },
-    "2.75|-": {
-     "file": "cap-f87-2.75--.webp",
+    "2.75|black": {
+     "file": "cap-f87-2.75-black.webp",
      "w": 624,
      "h": 288
     },
-    "1.25|-": {
-     "file": "cap-f87-1.25--.webp",
+    "1.25|black": {
+     "file": "cap-f87-1.25-black.webp",
      "w": 336,
      "h": 288
     },
-    "6.25|-": {
-     "file": "cap-f87-6.25--.webp",
+    "6.25|gold": {
+     "file": "cap-f87-6.25-gold.webp",
      "w": 1296,
      "h": 288
     }
-   },
-   "base": {
-    "file": "f87-base.webp",
-    "w": 3888,
-    "h": 1661,
-    "ox": 192.0,
-    "oy": 192.0
    }
   },
   "max": {
@@ -456,8 +466,8 @@
    },
    "f87": {
     "caps": {
-     "1|orange": {
-      "file": "cap-f87-1-orange@144.webp",
+     "1|gold": {
+      "file": "cap-f87-1-gold@144.webp",
       "w": 216,
       "h": 216
      },
@@ -466,9 +476,19 @@
       "w": 216,
       "h": 216
      },
-     "2|orange": {
-      "file": "cap-f87-2-orange@144.webp",
+     "1|black": {
+      "file": "cap-f87-1-black@144.webp",
+      "w": 216,
+      "h": 216
+     },
+     "2|black": {
+      "file": "cap-f87-2-black@144.webp",
       "w": 360,
+      "h": 216
+     },
+     "1.5|black": {
+      "file": "cap-f87-1.5-black@144.webp",
+      "w": 288,
       "h": 216
      },
      "1.5|-": {
@@ -476,33 +496,33 @@
       "w": 288,
       "h": 216
      },
-     "1.75|-": {
-      "file": "cap-f87-1.75--@144.webp",
+     "1.75|black": {
+      "file": "cap-f87-1.75-black@144.webp",
       "w": 324,
       "h": 216
      },
-     "2.25|orange": {
-      "file": "cap-f87-2.25-orange@144.webp",
+     "2.25|gold": {
+      "file": "cap-f87-2.25-gold@144.webp",
       "w": 396,
       "h": 216
      },
-     "2.25|-": {
-      "file": "cap-f87-2.25--@144.webp",
+     "2.25|black": {
+      "file": "cap-f87-2.25-black@144.webp",
       "w": 396,
       "h": 216
      },
-     "2.75|-": {
-      "file": "cap-f87-2.75--@144.webp",
+     "2.75|black": {
+      "file": "cap-f87-2.75-black@144.webp",
       "w": 468,
       "h": 216
      },
-     "1.25|-": {
-      "file": "cap-f87-1.25--@144.webp",
+     "1.25|black": {
+      "file": "cap-f87-1.25-black@144.webp",
       "w": 252,
       "h": 216
      },
-     "6.25|-": {
-      "file": "cap-f87-6.25--@144.webp",
+     "6.25|gold": {
+      "file": "cap-f87-6.25-gold@144.webp",
       "w": 972,
       "h": 216
      }
@@ -778,8 +798,8 @@
    },
    "f87": {
     "caps": {
-     "1|orange": {
-      "file": "cap-f87-1-orange@108.webp",
+     "1|gold": {
+      "file": "cap-f87-1-gold@108.webp",
       "w": 162,
       "h": 162
      },
@@ -788,9 +808,19 @@
       "w": 162,
       "h": 162
      },
-     "2|orange": {
-      "file": "cap-f87-2-orange@108.webp",
+     "1|black": {
+      "file": "cap-f87-1-black@108.webp",
+      "w": 162,
+      "h": 162
+     },
+     "2|black": {
+      "file": "cap-f87-2-black@108.webp",
       "w": 270,
+      "h": 162
+     },
+     "1.5|black": {
+      "file": "cap-f87-1.5-black@108.webp",
+      "w": 216,
       "h": 162
      },
      "1.5|-": {
@@ -798,33 +828,33 @@
       "w": 216,
       "h": 162
      },
-     "1.75|-": {
-      "file": "cap-f87-1.75--@108.webp",
+     "1.75|black": {
+      "file": "cap-f87-1.75-black@108.webp",
       "w": 243,
       "h": 162
      },
-     "2.25|orange": {
-      "file": "cap-f87-2.25-orange@108.webp",
+     "2.25|gold": {
+      "file": "cap-f87-2.25-gold@108.webp",
       "w": 297,
       "h": 162
      },
-     "2.25|-": {
-      "file": "cap-f87-2.25--@108.webp",
+     "2.25|black": {
+      "file": "cap-f87-2.25-black@108.webp",
       "w": 297,
       "h": 162
      },
-     "2.75|-": {
-      "file": "cap-f87-2.75--@108.webp",
+     "2.75|black": {
+      "file": "cap-f87-2.75-black@108.webp",
       "w": 351,
       "h": 162
      },
-     "1.25|-": {
-      "file": "cap-f87-1.25--@108.webp",
+     "1.25|black": {
+      "file": "cap-f87-1.25-black@108.webp",
       "w": 189,
       "h": 162
      },
-     "6.25|-": {
-      "file": "cap-f87-6.25--@108.webp",
+     "6.25|gold": {
+      "file": "cap-f87-6.25-gold@108.webp",
       "w": 729,
       "h": 162
      }
@@ -1100,8 +1130,8 @@
    },
    "f87": {
     "caps": {
-     "1|orange": {
-      "file": "cap-f87-1-orange@81.webp",
+     "1|gold": {
+      "file": "cap-f87-1-gold@81.webp",
       "w": 122,
       "h": 122
      },
@@ -1110,9 +1140,19 @@
       "w": 122,
       "h": 122
      },
-     "2|orange": {
-      "file": "cap-f87-2-orange@81.webp",
+     "1|black": {
+      "file": "cap-f87-1-black@81.webp",
+      "w": 122,
+      "h": 122
+     },
+     "2|black": {
+      "file": "cap-f87-2-black@81.webp",
       "w": 202,
+      "h": 122
+     },
+     "1.5|black": {
+      "file": "cap-f87-1.5-black@81.webp",
+      "w": 162,
       "h": 122
      },
      "1.5|-": {
@@ -1120,33 +1160,33 @@
       "w": 162,
       "h": 122
      },
-     "1.75|-": {
-      "file": "cap-f87-1.75--@81.webp",
+     "1.75|black": {
+      "file": "cap-f87-1.75-black@81.webp",
       "w": 182,
       "h": 122
      },
-     "2.25|orange": {
-      "file": "cap-f87-2.25-orange@81.webp",
+     "2.25|gold": {
+      "file": "cap-f87-2.25-gold@81.webp",
       "w": 223,
       "h": 122
      },
-     "2.25|-": {
-      "file": "cap-f87-2.25--@81.webp",
+     "2.25|black": {
+      "file": "cap-f87-2.25-black@81.webp",
       "w": 223,
       "h": 122
      },
-     "2.75|-": {
-      "file": "cap-f87-2.75--@81.webp",
+     "2.75|black": {
+      "file": "cap-f87-2.75-black@81.webp",
       "w": 263,
       "h": 122
      },
-     "1.25|-": {
-      "file": "cap-f87-1.25--@81.webp",
+     "1.25|black": {
+      "file": "cap-f87-1.25-black@81.webp",
       "w": 142,
       "h": 122
      },
-     "6.25|-": {
-      "file": "cap-f87-6.25--@81.webp",
+     "6.25|gold": {
+      "file": "cap-f87-6.25-gold@81.webp",
       "w": 547,
       "h": 122
      }
@@ -1422,8 +1462,8 @@
    },
    "f87": {
     "caps": {
-     "1|orange": {
-      "file": "cap-f87-1-orange@61.webp",
+     "1|gold": {
+      "file": "cap-f87-1-gold@61.webp",
       "w": 92,
       "h": 92
      },
@@ -1432,9 +1472,19 @@
       "w": 92,
       "h": 92
      },
-     "2|orange": {
-      "file": "cap-f87-2-orange@61.webp",
+     "1|black": {
+      "file": "cap-f87-1-black@61.webp",
+      "w": 92,
+      "h": 92
+     },
+     "2|black": {
+      "file": "cap-f87-2-black@61.webp",
       "w": 152,
+      "h": 92
+     },
+     "1.5|black": {
+      "file": "cap-f87-1.5-black@61.webp",
+      "w": 122,
       "h": 92
      },
      "1.5|-": {
@@ -1442,33 +1492,33 @@
       "w": 122,
       "h": 92
      },
-     "1.75|-": {
-      "file": "cap-f87-1.75--@61.webp",
+     "1.75|black": {
+      "file": "cap-f87-1.75-black@61.webp",
       "w": 137,
       "h": 92
      },
-     "2.25|orange": {
-      "file": "cap-f87-2.25-orange@61.webp",
+     "2.25|gold": {
+      "file": "cap-f87-2.25-gold@61.webp",
       "w": 168,
       "h": 92
      },
-     "2.25|-": {
-      "file": "cap-f87-2.25--@61.webp",
+     "2.25|black": {
+      "file": "cap-f87-2.25-black@61.webp",
       "w": 168,
       "h": 92
      },
-     "2.75|-": {
-      "file": "cap-f87-2.75--@61.webp",
+     "2.75|black": {
+      "file": "cap-f87-2.75-black@61.webp",
       "w": 198,
       "h": 92
      },
-     "1.25|-": {
-      "file": "cap-f87-1.25--@61.webp",
+     "1.25|black": {
+      "file": "cap-f87-1.25-black@61.webp",
       "w": 107,
       "h": 92
      },
-     "6.25|-": {
-      "file": "cap-f87-6.25--@61.webp",
+     "6.25|gold": {
+      "file": "cap-f87-6.25-gold@61.webp",
       "w": 412,
       "h": 92
      }
@@ -1744,8 +1794,8 @@
    },
    "f87": {
     "caps": {
-     "1|orange": {
-      "file": "cap-f87-1-orange@46.webp",
+     "1|gold": {
+      "file": "cap-f87-1-gold@46.webp",
       "w": 69,
       "h": 69
      },
@@ -1754,9 +1804,19 @@
       "w": 69,
       "h": 69
      },
-     "2|orange": {
-      "file": "cap-f87-2-orange@46.webp",
+     "1|black": {
+      "file": "cap-f87-1-black@46.webp",
+      "w": 69,
+      "h": 69
+     },
+     "2|black": {
+      "file": "cap-f87-2-black@46.webp",
       "w": 115,
+      "h": 69
+     },
+     "1.5|black": {
+      "file": "cap-f87-1.5-black@46.webp",
+      "w": 92,
       "h": 69
      },
      "1.5|-": {
@@ -1764,33 +1824,33 @@
       "w": 92,
       "h": 69
      },
-     "1.75|-": {
-      "file": "cap-f87-1.75--@46.webp",
+     "1.75|black": {
+      "file": "cap-f87-1.75-black@46.webp",
       "w": 104,
       "h": 69
      },
-     "2.25|orange": {
-      "file": "cap-f87-2.25-orange@46.webp",
+     "2.25|gold": {
+      "file": "cap-f87-2.25-gold@46.webp",
       "w": 126,
       "h": 69
      },
-     "2.25|-": {
-      "file": "cap-f87-2.25--@46.webp",
+     "2.25|black": {
+      "file": "cap-f87-2.25-black@46.webp",
       "w": 126,
       "h": 69
      },
-     "2.75|-": {
-      "file": "cap-f87-2.75--@46.webp",
+     "2.75|black": {
+      "file": "cap-f87-2.75-black@46.webp",
       "w": 150,
       "h": 69
      },
-     "1.25|-": {
-      "file": "cap-f87-1.25--@46.webp",
+     "1.25|black": {
+      "file": "cap-f87-1.25-black@46.webp",
       "w": 80,
       "h": 69
      },
-     "6.25|-": {
-      "file": "cap-f87-6.25--@46.webp",
+     "6.25|gold": {
+      "file": "cap-f87-6.25-gold@46.webp",
       "w": 310,
       "h": 69
      }
@@ -2066,8 +2126,8 @@
    },
    "f87": {
     "caps": {
-     "1|orange": {
-      "file": "cap-f87-1-orange@34.webp",
+     "1|gold": {
+      "file": "cap-f87-1-gold@34.webp",
       "w": 51,
       "h": 51
      },
@@ -2076,9 +2136,19 @@
       "w": 51,
       "h": 51
      },
-     "2|orange": {
-      "file": "cap-f87-2-orange@34.webp",
+     "1|black": {
+      "file": "cap-f87-1-black@34.webp",
+      "w": 51,
+      "h": 51
+     },
+     "2|black": {
+      "file": "cap-f87-2-black@34.webp",
       "w": 85,
+      "h": 51
+     },
+     "1.5|black": {
+      "file": "cap-f87-1.5-black@34.webp",
+      "w": 68,
       "h": 51
      },
      "1.5|-": {
@@ -2086,33 +2156,33 @@
       "w": 68,
       "h": 51
      },
-     "1.75|-": {
-      "file": "cap-f87-1.75--@34.webp",
+     "1.75|black": {
+      "file": "cap-f87-1.75-black@34.webp",
       "w": 76,
       "h": 51
      },
-     "2.25|orange": {
-      "file": "cap-f87-2.25-orange@34.webp",
+     "2.25|gold": {
+      "file": "cap-f87-2.25-gold@34.webp",
       "w": 94,
       "h": 51
      },
-     "2.25|-": {
-      "file": "cap-f87-2.25--@34.webp",
+     "2.25|black": {
+      "file": "cap-f87-2.25-black@34.webp",
       "w": 94,
       "h": 51
      },
-     "2.75|-": {
-      "file": "cap-f87-2.75--@34.webp",
+     "2.75|black": {
+      "file": "cap-f87-2.75-black@34.webp",
       "w": 110,
       "h": 51
      },
-     "1.25|-": {
-      "file": "cap-f87-1.25--@34.webp",
+     "1.25|black": {
+      "file": "cap-f87-1.25-black@34.webp",
       "w": 60,
       "h": 51
      },
-     "6.25|-": {
-      "file": "cap-f87-6.25--@34.webp",
+     "6.25|gold": {
+      "file": "cap-f87-6.25-gold@34.webp",
       "w": 230,
       "h": 51
      }
@@ -2388,8 +2458,8 @@
    },
    "f87": {
     "caps": {
-     "1|orange": {
-      "file": "cap-f87-1-orange@26.webp",
+     "1|gold": {
+      "file": "cap-f87-1-gold@26.webp",
       "w": 39,
       "h": 39
      },
@@ -2398,9 +2468,19 @@
       "w": 39,
       "h": 39
      },
-     "2|orange": {
-      "file": "cap-f87-2-orange@26.webp",
+     "1|black": {
+      "file": "cap-f87-1-black@26.webp",
+      "w": 39,
+      "h": 39
+     },
+     "2|black": {
+      "file": "cap-f87-2-black@26.webp",
       "w": 65,
+      "h": 39
+     },
+     "1.5|black": {
+      "file": "cap-f87-1.5-black@26.webp",
+      "w": 52,
       "h": 39
      },
      "1.5|-": {
@@ -2408,33 +2488,33 @@
       "w": 52,
       "h": 39
      },
-     "1.75|-": {
-      "file": "cap-f87-1.75--@26.webp",
+     "1.75|black": {
+      "file": "cap-f87-1.75-black@26.webp",
       "w": 58,
       "h": 39
      },
-     "2.25|orange": {
-      "file": "cap-f87-2.25-orange@26.webp",
+     "2.25|gold": {
+      "file": "cap-f87-2.25-gold@26.webp",
       "w": 72,
       "h": 39
      },
-     "2.25|-": {
-      "file": "cap-f87-2.25--@26.webp",
+     "2.25|black": {
+      "file": "cap-f87-2.25-black@26.webp",
       "w": 72,
       "h": 39
      },
-     "2.75|-": {
-      "file": "cap-f87-2.75--@26.webp",
+     "2.75|black": {
+      "file": "cap-f87-2.75-black@26.webp",
       "w": 84,
       "h": 39
      },
-     "1.25|-": {
-      "file": "cap-f87-1.25--@26.webp",
+     "1.25|black": {
+      "file": "cap-f87-1.25-black@26.webp",
       "w": 46,
       "h": 39
      },
-     "6.25|-": {
-      "file": "cap-f87-6.25--@26.webp",
+     "6.25|gold": {
+      "file": "cap-f87-6.25-gold@26.webp",
       "w": 176,
       "h": 39
      }

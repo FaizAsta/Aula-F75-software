@@ -769,9 +769,45 @@
       if (sl.lay) ctx.drawImage(sl.lay.canvas, 0, 0, w, h);
       else A.drawStatic(ctx, skin, geo, L.KEYS, { knob: L.KNOB, photo: sl.photo });
 
+      // The F87's light bar (beside the AULA name) lights like the keys: it runs the same effect and the same colours, at the board's
+      // brightness. The bar is short, so the effect is squeezed onto it: its left end shows what the left of the board shows and its
+      // right end what the right shows (a fixed colour, a breathing one, a rainbow wave and the rest all run along it). Effects that
+      // depend on one particular key (reactive, snake, per-key colours, a keyboard's own `paint`) take the colour of the nearest key.
+      for (const ind of skin.indicators || []) {
+        if (ind.kind !== 'hbar') continue;
+        const BAR_N = 24;
+        const stops = [];
+        const byKey = !!painter || s.mode === 10 || s.mode === 12 || s.mode === 21;
+        const py = ind.y || 0;
+        for (let i = 0; i < BAR_N; i++) {
+          const f = i / (BAR_N - 1);
+          if (dimAmt >= 1) {
+            stops.push([0, 0, 0]);
+          } else if (byKey) {
+            const px = ind.x + ind.len * f;
+            let best = null;
+            let bd = Infinity;
+            for (const k of L.KEYS) {
+              const d = Math.hypot(k.x + k.w / 2 - px, k.y + 0.5 - py);
+              if (d < bd) {
+                bd = d;
+                best = k;
+              }
+            }
+            stops.push(best ? colors.get(best.led) : [0, 0, 0]);
+          } else {
+            const vk = { n: '', x: f * L.WIDTH, y: py - 0.5, w: 0, led: 1000 + i };
+            stops.push(scale(keyColor(s.mode, vk, t, eff), level * this._introFactor(f) * (1 - dimAmt)));
+          }
+        }
+        A.drawLightBar(ctx, ind, geo, stops);
+      }
+
       const gap = u * A.GAP;
 
       // The light of each key: soft light on the plate, and the lit walls of its slot.
+      // `glow` (skins.js, only with `keepFace`) scales how strong that light is drawn: the F75 Max keeps the full 1, the F75 HE is set lower so its light is as easy to see as the F75's, not brighter.
+      const glowK = !flat && skin.cap.keepFace && skin.cap.glow > 0 ? skin.cap.glow : 1;
       ctx.globalCompositeOperation = 'lighter';
       for (const k of L.KEYS) {
         const c = colors.get(k.led);
@@ -787,7 +823,8 @@
         // soft light on the plate around the cap
         const rad = u * (0.55 + k.w * 0.42) * (1 + tk * 0.35);
         const g = ctx.createRadialGradient(kx, ky, 0, kx, ky, rad);
-        const ga = Math.min(0.7, (flat ? 0.16 : sl.photo ? 0.2 : 0.38) * Math.min(1, strength)); // a rendered case shows the light more, so it gets less
+        const wall = !flat && !!skin.cap.keepFace; // light caps that nearly touch hide the plate: their light must show in the gaps and on their skirts (below)
+        const ga = Math.min(0.7, (flat ? 0.16 : wall ? 0.5 * glowK : sl.photo ? 0.2 : 0.38) * Math.min(1, strength)); // a rendered case shows the light more, so it gets less
         g.addColorStop(0, rgbStr(hc, ga));
         g.addColorStop(1, rgbStr(hc, 0));
         ctx.fillStyle = g;
@@ -796,11 +833,11 @@
         if (sl.photo) {
           // On a real board the light only shows in the narrow gaps round each cap, and brightest along the front. So:
           // a gap-wide line that the caps cover except where they leave a gap, and a faint wide bloom behind it.
-          ctx.lineWidth = u * 0.16;
-          ctx.strokeStyle = rgbStr(hc, Math.min(0.05, 0.035 * strength));
+          ctx.lineWidth = u * (wall ? 0.22 : 0.16);
+          ctx.strokeStyle = rgbStr(hc, wall ? Math.min(0.2, 0.14 * strength) * glowK : Math.min(0.05, 0.035 * strength));
           ctx.stroke();
-          ctx.lineWidth = u * 0.06;
-          ctx.strokeStyle = rgbStr(hc, Math.min(0.28, 0.05 + 0.22 * strength));
+          ctx.lineWidth = u * (wall ? 0.09 : 0.06);
+          ctx.strokeStyle = rgbStr(hc, wall ? Math.min(0.95, 0.15 + 0.8 * strength) * glowK : Math.min(0.28, 0.05 + 0.22 * strength));
           ctx.stroke();
         } else {
           // the lit slot wall: a wide faint bloom and a thin bright core
@@ -942,13 +979,15 @@
           f0 = mixc(scale(f0, 0.5), mixc(lit, [255, 255, 255], 0.12), paint * 0.88);
           f1 = mixc(scale(f1, 0.5), lit, paint * 0.88);
         } else {
-          const tintAmt = skin.cap.lit * Math.min(1, bright * 1.5);
+          // A skin with `keepFace` (the F75 Max: white caps) keeps every cap its own colour: the light shows under and round the keys only.
+          const keepFace = !!skin.cap.keepFace;
+          const tintAmt = keepFace ? 0 : skin.cap.lit * Math.min(1, bright * 1.5);
           if (tintAmt > 0.004) {
             ctx.fillStyle = rgbStr(hc, tintAmt);
             faceRR();
             ctx.fill();
           }
-          if (bright > 0.02) {
+          if (bright > 0.02 && !keepFace) {
             const under = ctx.createLinearGradient(0, fcy, 0, fcy + fch);
             under.addColorStop(0.3, rgbStr(hc, 0));
             under.addColorStop(1, rgbStr(hc, Math.min(0.07, 0.06 * Math.min(1, bright * 1.3)))); // a hint of the light, not a wash: the face stays the cap's own colour
@@ -980,12 +1019,45 @@
             ctx.translate(gcx, gcy);
             ctx.scale(kw * 0.5, u * 0.17);
             const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-            gl.addColorStop(0, rgbStr(hc, 0.42 * edge));
-            gl.addColorStop(0.55, rgbStr(hc, 0.15 * edge));
+            const ek = skin.cap.keepFace ? glowK : 1;
+            gl.addColorStop(0, rgbStr(hc, 0.42 * edge * ek));
+            gl.addColorStop(0.55, rgbStr(hc, 0.15 * edge * ek));
             gl.addColorStop(1, rgbStr(hc, 0));
             ctx.fillStyle = gl;
             ctx.fillRect(-1, -1, 2, 2);
             ctx.restore();
+            if (skin.cap.keepFace && !flat) {
+              // A light cap hides the plate and white cannot be brightened, so the light is shown where it really comes out: the front wall and
+              // the sides of the cap (its skirt) take the key's colour, strongest at the bottom edge. The top of the cap is never touched.
+              const wallTop = y + cg.fy + cg.fh;
+              const left = cg.fx;
+              const right = kw - cg.fx - cg.fw;
+              ctx.save();
+              roundRect(ctx, x, y, kw, kh, u * 0.14);
+              ctx.clip();
+              ctx.globalCompositeOperation = 'source-over';
+              const wg = ctx.createLinearGradient(0, wallTop - u * 0.04, 0, y + kh);
+              wg.addColorStop(0, rgbStr(hc, 0));
+              wg.addColorStop(0.5, rgbStr(hc, 0.4 * edge * glowK));
+              wg.addColorStop(1, rgbStr(hc, 0.95 * edge * glowK));
+              ctx.fillStyle = wg;
+              ctx.fillRect(x, wallTop - u * 0.04, kw, y + kh - wallTop + u * 0.04);
+              if (left > 0.5) {
+                const lg = ctx.createLinearGradient(x, 0, x + left, 0);
+                lg.addColorStop(0, rgbStr(hc, 0.8 * edge * glowK));
+                lg.addColorStop(1, rgbStr(hc, 0));
+                ctx.fillStyle = lg;
+                ctx.fillRect(x, y, left, wallTop - y);
+              }
+              if (right > 0.5) {
+                const rg2 = ctx.createLinearGradient(x + kw, 0, x + kw - right, 0);
+                rg2.addColorStop(0, rgbStr(hc, 0.8 * edge * glowK));
+                rg2.addColorStop(1, rgbStr(hc, 0));
+                ctx.fillStyle = rg2;
+                ctx.fillRect(x + kw - right, y, right, wallTop - y);
+              }
+              ctx.restore();
+            }
           } else {
             ctx.fillStyle = rgbStr(hc, edge);
             roundRect(ctx, x + kw * 0.1, y + kh - u * 0.115, kw * 0.8, u * 0.06, u * 0.03);
@@ -1011,7 +1083,7 @@
               ink = lg && lg.mark === 'locked' ? (dark ? 'rgba(20,22,28,0.5)' : 'rgba(255,255,255,0.4)') : dark ? 'rgba(20,22,28,0.9)' : 'rgba(255,255,255,0.92)';
             } else {
               // Legends pick up a little of the key's light, as the lit legends on a real board do.
-              ink = rgbStr(mixc(acc && acc.legend ? S.rgb(acc.legend) : baseInk, hc, 0.06 * Math.min(1, bright * 1.5)), 1);
+              ink = rgbStr(mixc(acc && acc.legend ? S.rgb(acc.legend) : baseInk, hc, skin.cap.keepFace ? 0 : 0.06 * Math.min(1, bright * 1.5)), 1);
             }
             ctx.fillStyle = ink;
             // While the key is at rest the legend is put on whole device pixels, so its strokes are sharp instead of straddling two.
@@ -1105,7 +1177,8 @@
   }
 
   function roundRect(ctx, x, y, w, h, r) {
-    const rr = Math.min(r, w / 2, h / 2);
+    // never negative: a negative radius makes arcTo throw, and a very small panel (a hidden preview) gives a negative width or height
+    const rr = Math.max(0, Math.min(r, w / 2, h / 2));
     ctx.beginPath();
     ctx.moveTo(x + rr, y);
     ctx.arcTo(x + w, y, x + w, y + h, rr);

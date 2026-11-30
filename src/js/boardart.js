@@ -23,7 +23,8 @@
   const GAP = 0.05; // fraction of a key left between caps (the slot the light shows through)
 
   function roundRect(ctx, x, y, w, h, r) {
-    const rr = Math.min(r, w / 2, h / 2);
+    // never negative: a negative radius makes arcTo throw, and a very small panel (a hidden preview) gives a negative width or height
+    const rr = Math.max(0, Math.min(r, w / 2, h / 2));
     ctx.beginPath();
     ctx.moveTo(x + rr, y);
     ctx.arcTo(x + w, y, x + w, y + h, rr);
@@ -284,7 +285,7 @@
     ctx.fill();
   }
 
-  /** The little blue lights (a bar by the function row, a dot by Caps). Not part of the rendered pictures: they glow. */
+  /** The little blue lights (a bar by the function row, a dot by Caps, on the F87 a long rainbow bar beside the AULA name). Not part of the rendered pictures: they glow. */
   function drawIndicators(ctx, skin, geo, keys) {
     const { u, ox, oy } = geo;
     for (const ind of skin.indicators || []) {
@@ -295,6 +296,7 @@
         if (!ik) continue;
         iy = oy + (ik.y + 0.5) * u;
       }
+      if (ind.kind === 'hbar') continue; // the light bar of the F87's AULA panel takes the colours of the lighting, so the preview draws it live (drawLightBar); here the picture's own grey groove shows
       const glow = ctx.createRadialGradient(ix, iy, 0, ix, iy, u * 0.3);
       const bar = ind.kind === 'bar'; // the bar by the function row is a white light, the dot by Caps is blue
       glow.addColorStop(0, bar ? 'rgba(200,230,255,0.55)' : 'rgba(92,200,255,0.5)');
@@ -309,6 +311,43 @@
       }
       ctx.fill();
     }
+  }
+
+  /**
+   * The light bar in the F87's AULA panel, lit. `stops` are the colours ([r, g, b], already at the board's brightness) it shows from its
+   * left end to its right end: the preview takes them from the lighting effect, so the bar runs the same colours and the same effect as
+   * the keys (a fixed colour, a breathing one, a rainbow wave ...). All dark draws nothing, and the grey groove of the picture shows.
+   */
+  function drawLightBar(ctx, ind, geo, stops) {
+    if (!stops || stops.length < 2) return;
+    const { u, ox, oy } = geo;
+    let lum = 0;
+    for (const c of stops) lum = Math.max(lum, c[0], c[1], c[2]);
+    if (lum < 6) return;
+    const x = ox + ind.x * u;
+    const y = oy + (ind.y || 0) * u;
+    const bw = ind.len * u;
+    const bh = u * 0.1;
+    const grad = (alpha) => {
+      const g = ctx.createLinearGradient(x, 0, x + bw, 0);
+      stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), css(c, alpha)));
+      return g;
+    };
+    ctx.save();
+    // a soft light round the bar, on the glass
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = grad(0.1);
+    roundRect(ctx, x - bh * 1.5, y - bh * 2.4, bw + bh * 3, bh * 4.8, bh * 2.4);
+    ctx.fill();
+    ctx.fillStyle = grad(0.2);
+    roundRect(ctx, x - bh * 0.6, y - bh * 1.15, bw + bh * 1.2, bh * 2.3, bh * 1.15);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    // the bar itself
+    ctx.fillStyle = grad(1);
+    roundRect(ctx, x, y - bh / 2, bw, bh, bh / 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   // ------------------------------------------------------------------------------------------------- the static layer
@@ -548,5 +587,5 @@
     return width;
   }
 
-  return { GAP, roundRect, offscreen, capGeo, faceGeo, drawCap, drawKnob, drawIndicators, drawStatic, drawLegendIcon };
+  return { GAP, roundRect, offscreen, capGeo, faceGeo, drawCap, drawKnob, drawIndicators, drawLightBar, drawStatic, drawLegendIcon };
 });

@@ -58,6 +58,17 @@ contextBridge.exposeInMainWorld('aulaHost', {
   idleSeconds: () => ipcRenderer.invoke('host:idle'),
   setTray: (text) => ipcRenderer.send('host:tray', text),
   notify: (title, body) => ipcRenderer.send('host:notify', { title, body }),
+  // What the system media session is playing, with its cover (Windows). start() begins reading it; onTrack gets null when nothing plays.
+  nowPlaying: {
+    start: () => ipcRenderer.invoke('np:start'),
+    stop: () => ipcRenderer.invoke('np:stop'),
+    current: () => ipcRenderer.invoke('np:current'),
+    onTrack: (cb) => {
+      const fn = (_e, info) => cb(info);
+      ipcRenderer.on('np:track', fn);
+      return () => ipcRenderer.removeListener('np:track', fn);
+    },
+  },
   saveFile: (name, text) => ipcRenderer.invoke('host:save-file', { name, text }),
   openFile: () => ipcRenderer.invoke('host:open-file'),
   update: {

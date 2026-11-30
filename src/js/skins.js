@@ -3,11 +3,11 @@
  * their sides, the knob (and on the F75 Max, the little screen), and the legends printed on the caps.
  *
  * These are drawings made for this app in the style of the manufacturer's own picture, not photos of the products. Each
- * model has its own colourway so the preview is never "the F75 picture" on a keyboard that is not an F75:
+ * model is pictured in the colours of its real board:
  *
  *   f75     black case, navy caps with black modifiers, yellow Esc / Enter / arrows / space, orange legends, round metal knob
  *   f75pro  silver case, light caps, blue-sided Esc / Enter / arrows, larger metal knob
- *   f87     blue-black case, graphite caps, orange-sided Esc / Enter / Backspace / arrows, no knob (TKL)
+ *   f87     black case, navy caps with black modifiers, yellow Esc / Enter / arrows / space, yellow legends, the AULA name on a black glass panel with its light bar right of Enter, no knob (TKL) (the colours of the real board)
  *   max     white case, white caps with sky-blue print, blue modifiers, purple Esc / Enter / arrows / space, silver knob and a small TFT screen (the colours of the real board)
  *   f75he   black case, white caps with grey modifiers, darker grey F5-F8, black Esc / Enter / arrows / space, round metal knob (the colours of the real board)
  *
@@ -80,20 +80,31 @@
       usb: true,
     },
 
-    // ---------------------------------------------------------------- AULA F87 / F87 Pro: graphite / orange, full TKL, no knob
+    // ---------------------------------------------------------------- AULA F87 / F87 Pro: black case, navy and black caps, yellow accents, full TKL, no knob (the colours of the real board)
+    // Pictured from the photos of the navy / black / yellow F87: navy letter, number and F1-F4 / F9-F12 caps with yellow print, black
+    // modifiers, F5-F8 and the Print / Insert / Delete blocks, yellow Esc / Enter / space / arrows (their print is dark), and the AULA
+    // name on a black glass panel with its light bar, on the case right of Enter. The key names are the ones the preview prints (layout.js).
     f87: {
       id: 'f87',
-      colourway: 'Carbon and orange',
-      case: { top: '#222735', bottom: '#0f121a', edge: 'rgba(160,185,255,0.18)', shine: 'rgba(160,185,255,0.05)' },
-      plate: { fill: '#07080c', edge: 'rgba(160,185,255,0.10)' },
-      slot: '#030407',
-      cap: { face: ['#565a66', '#3e414b'], body: ['#14161c', '#08090c'], legend: '#ffffff', lit: 0.055 },
+      colourway: 'Navy, black and yellow',
+      case: { top: '#2a2c31', bottom: '#141518', edge: 'rgba(255,255,255,0.12)', shine: 'rgba(255,255,255,0.04)' },
+      plate: { fill: '#07080a', edge: 'rgba(255,255,255,0.08)' },
+      slot: '#030304',
+      cap: { face: ['#323d5a', '#262f49'], body: ['#222a40', '#12172a'], legend: '#f2b32b', lit: 0.02 },
       accents: {
-        orange: { body: ['#ff9a3d', '#c85a0a'], keys: ['Esc', 'Enter', 'Backspace', 'Up', 'Left', 'Down', 'Right'] },
+        // an accent cap is coloured all over, and its legend is dark on the yellow
+        gold: { face: ['#f2bb30', '#dc9a1a'], body: ['#e6aa26', '#a8770c'], legend: '#4a3208', keys: ['Esc', 'Enter', 'Up', 'Left', 'Down', 'Right', 'Space'] },
+        black: {
+          face: ['#303137', '#232428'], body: ['#202125', '#0f1013'], legend: '#f2b32b',
+          keys: ['F5', 'F6', 'F7', 'F8', 'PrtSc', 'ScrLk', 'Pause', 'Ins', 'Home', 'PgUp', 'Del', 'End', 'PgDn', 'Backspace', 'Tab', 'Caps', 'Shift', 'Ctrl', 'Win', 'Alt', 'Fn', 'Menu'],
+        },
       },
       knob: null,
+      // the black glass panel on the case right of Enter, under the Print / Insert / Delete block, with the AULA name and the light bar
+      // (x, y in key units, as the keys are; y is the panel's middle line, the panel spans the three columns above it)
+      logo: { panel: { x: 15.25, y: 3.8, w: 3, h: 0.4 }, mark: { x: 15.5, h: 0.17 }, bar: { x: 16.62, len: 1.45, h: 0.1 } },
       indicators: [
-        { kind: 'bar', x: 1.5, y: 0.5, len: 0.55 },
+        { kind: 'hbar', x: 16.62, y: 3.8, len: 1.45 },
         { kind: 'dot', x: -0.26, key: 'Caps' },
       ],
       usb: true,
@@ -109,7 +120,8 @@
       case: { top: '#f5f4f7', bottom: '#d1d1d9', edge: 'rgba(255,255,255,0.85)', shine: 'rgba(255,255,255,0.35)' },
       plate: { fill: '#111218', edge: 'rgba(255,255,255,0.14)' },
       slot: '#050508',
-      cap: { face: ['#f9f7fc', '#eeedf5'], body: ['#e0dfea', '#c2c5d6'], legend: '#4fb6ee', lit: 0.035 },
+      // `keepFace`: the lighting never changes the colour of a cap (face, print): the light shows only under and round the keys, as on the F75
+      cap: { face: ['#f9f7fc', '#eeedf5'], body: ['#e0dfea', '#c2c5d6'], legend: '#4fb6ee', lit: 0, keepFace: true },
       accents: {
         // an accent cap is coloured all over; its print is white
         blue: {
@@ -145,7 +157,9 @@
       case: { top: '#26272b', bottom: '#101113', edge: 'rgba(255,255,255,0.12)', shine: 'rgba(255,255,255,0.04)' },
       plate: { fill: '#0a0a0c', edge: 'rgba(255,255,255,0.08)' },
       slot: '#040405',
-      cap: { face: ['#ffffff', '#f1f1f3'], body: ['#d6d7da', '#a4a6ab'], legend: '#16171a', lit: 0.035 },
+      // `keepFace`: the lighting never changes the colour of a cap (face, print): the light shows only under and round the keys, as on the F75.
+      // `glow`: how strong that light is drawn (1 = the F75 Max); 0.45 makes the white caps' light about as easy to see as the F75's, not brighter.
+      cap: { face: ['#ffffff', '#f1f1f3'], body: ['#d6d7da', '#a4a6ab'], legend: '#16171a', lit: 0, keepFace: true, glow: 0.45 },
       accents: {
         // an accent cap is coloured all over; its print is white
         grey: {
@@ -203,7 +217,7 @@
   };
   const ARROWS = { Up: '↑', Down: '↓', Left: '←', Right: '→' };
   // The words are the ones printed on the real caps; they all share one size (preview.js), chosen so the longest still fits.
-  const WORDS = { Esc: 'Esc', Caps: 'CapsLock', Del: 'Delete', Space: '' };
+  const WORDS = { Esc: 'Esc', Caps: 'CapsLock', Del: 'Delete', Space: '', PrtSc: 'Print', ScrLk: 'Scroll', Ins: 'Insert', Menu: 'Super' };
   // Caps whose text is centred instead of sitting up in the left corner.
   const CENTRED = new Set(['Up', 'Down', 'Left', 'Right']);
 
