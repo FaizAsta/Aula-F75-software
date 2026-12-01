@@ -105,7 +105,7 @@
   // Shown under the switch. The light is written by this app, so it needs the app to be running: hidden in the tray counts, quitting does not.
   const LOW_LIGHT_NOTE =
     'This only works while Aula Control is running in the background (hidden in the tray is fine). If the app is closed or quit, nothing watches the battery and the light will not turn red. Turn on Start with Windows in Settings > App to keep it running. Needs the 2.4G dongle or the USB-C cable. Hover the tray icon to see what the app uses right now.';
-  const prefs = { demo: false, low: 20, full: true, lowLight: true, animate: !reduceMotion, tool: 'select', style: 'classic', theme: 'dark', frost: true };
+  const prefs = { demo: false, low: 20, full: true, lowLight: true, animate: !reduceMotion, tool: 'select', style: 'classic', frost: true }; // theme is decided below: theme.js knows whether this is a new install
   try {
     Object.assign(prefs, JSON.parse(store.getItem(PREF_KEY) || '{}'));
   } catch (_) {
@@ -141,8 +141,9 @@
   const ownModel = () => (prefs.demo && L.hasModel(prefs.modelBeforeDemo) ? prefs.modelBeforeDemo : prefs.model);
   /** The model a real keyboard of the F75 family is, for its picture on the Connected devices screen (layout.js deviceModel). It never follows a demo. */
   const modelFor = (name) => L.deviceModel(name, { modelSet: prefs.modelSet === true, own: ownModel() });
-  // Colour theme: dark (the original look), light, or system. theme.js already applied the saved one before first paint.
-  if (!['dark', 'light', 'system'].includes(prefs.theme)) prefs.theme = 'dark';
+  // Colour theme: dark, light, or system. theme.js already applied the saved one before first paint. With nothing saved (a new install)
+  // that is "system", so the app opens light on a light desktop and dark on a dark one; older settings without a theme stay dark.
+  if (!['dark', 'light', 'system'].includes(prefs.theme)) prefs.theme = T ? T.pref() : 'dark';
   if (T && T.pref() !== prefs.theme) T.set(prefs.theme);
   const savePrefs = () => {
     try {
@@ -1709,7 +1710,7 @@
     const i = Math.max(0, T.CHOICES.indexOf(T.pref()));
     for (const b of $$('.seg-btn', seg)) b.setAttribute('aria-checked', b.dataset.themePref === T.pref() ? 'true' : 'false');
     seg.style.setProperty('--i', i);
-    $('#themeHint').textContent = T.pref() === 'system' ? `Following Windows, which is ${T.resolved()} right now.` : 'Dark, light, or the same as Windows.';
+    $('#themeHint').textContent = T.pref() === 'system' ? `Following your system, which is ${T.resolved()} right now.` : 'Dark, light, or the same as your system.';
   }
 
   // Background: a picture the person picked (kept as a data URL under 'aula.bg'), one of the preset pictures in

@@ -80,7 +80,7 @@ const release = (names) => ({
   body: '',
   assets: names.map((name) => ({ name, size: 10, browser_download_url: `https://github.com/o/r/releases/download/v9.9.9/${name}` })),
 });
-const ALL = ['Aula-Control-Setup.exe', 'Aula-Control-Portable.exe', 'Aula-Control-x86_64.AppImage', 'Aula-Control-amd64.deb', '99-aula-control.rules'];
+const ALL = ['Aula-Control-Setup.exe', 'Aula-Control-Portable.exe', 'Aula-Control-x86_64.AppImage', 'Aula-Control-x86_64.AppImage.zsync', 'Aula-Control-amd64.deb', '99-aula-control.rules'];
 
 test('with Linux files on the release, the installed Windows app still downloads the Setup exe', () => {
   const info = updater.pickRelease(release(ALL), { repo: 'o/r', current: '1.0.0', installable: true });

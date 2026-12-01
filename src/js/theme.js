@@ -1,4 +1,4 @@
-// Colour theme: dark (the original look), light, or follow the system.
+// Colour theme: dark, light, or follow the system (the default for a new install).
 // Loaded in <head>, right after boot.js, so the right colours are on screen before the first paint.
 //
 // This file only applies a theme. app.js owns the saved preference (prefs.theme) and calls set() when it changes.
@@ -9,7 +9,11 @@
   const host = window.aulaHost || null;
   const PREF_KEY = 'aula.prefs';
   const CHOICES = ['dark', 'light', 'system'];
-  const DEFAULT = 'dark'; // existing users keep the look they know until they pick something else
+  // A new install follows the system: light on a light desktop, dark on a dark one, and the person can pick one in Settings.
+  const DEFAULT = 'system';
+  // Settings saved before the theme choice existed have no theme in them. Those people have only ever seen the dark look, so they
+  // keep it until they pick something else. (From the first save on, the choice is written down, so this only matters once.)
+  const LEGACY = 'dark';
   const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
   const listeners = [];
 
@@ -30,12 +34,15 @@
         raw = null;
       }
     }
+    let saved = null;
     try {
-      const t = JSON.parse(raw || '{}').theme;
-      return CHOICES.includes(t) ? t : DEFAULT;
+      saved = JSON.parse(raw || '{}');
     } catch (_) {
-      return DEFAULT;
+      saved = null; // unreadable: nothing usable was saved, so it is the same as a new install
     }
+    if (!saved || typeof saved !== 'object') return DEFAULT;
+    if (CHOICES.includes(saved.theme)) return saved.theme;
+    return Object.keys(saved).length ? LEGACY : DEFAULT;
   }
 
   let pref = readSaved();

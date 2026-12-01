@@ -38,6 +38,8 @@
 
 <a href="https://faizasta.github.io/Aula-F75-software/"><img src="docs/banner.png" width="800" alt="Aula Control"></a>
 
+# Aula Control
+
 **An unofficial Windows and Linux app for AULA F75 keyboards.**<br>
 Battery, lighting effects, per-key RGB and a live preview.
 
@@ -56,24 +58,6 @@ Battery, lighting effects, per-key RGB and a live preview.
 
 A second look for the app: panels, buttons, sliders and switches become glass that blurs the picture behind them, a bit
 like iOS or Telegram. **Classic** is still the default.
-
-- **Choose it:** the first time you press **Start**, the app asks "Which UI do you want to use?" and shows both looks.
-  Pick one and press **Continue**. You can change it any time in **Settings > Theme > UI**.
-- **Two types of glass** (**Settings > Theme > Liquid glass > Glass type**): **Normal** (the default) is a soft blur with a
-  thin light edge, like the bars in iOS and Telegram, and it is light on the computer. **Realistic** is thick glass that
-  also bends the picture at its edge, with a colour fringe: it looks deeper. It is drawn by the graphics card (one small
-  WebGL shader per surface), so it stays smooth while it moves, with far less work for the processor. If WebGL or the
-  background picture is not available it draws the same look in software, which is heavier. (The slider lens, the tab
-  highlight, the scroll thumb, the floating menus and messages and the Unsaved changes bar are always drawn in software; they are small.)
-- **Four looks:** **Clear glass** (no blur), **Blur glass** (soft blur, the default), **Frosted glass** (heavy blur) and
-  **Default** (soft blur, the strongest bend at the edge and no colour fringe; the bend shows with Realistic glass).
-  Press **Customise** for the sliders: blur for Normal glass, plus edge width, refraction and colour fringe for Realistic
-  glass. **Reset** goes back to Blur glass.
-- **It moves like iOS glass:** buttons swell under the pointer and spring back, the tab pill and the sliding highlight
-  of a segmented control stretch like a drop of liquid while they travel, slider thumbs slide freely under the pointer
-  (even on sliders with only a few steps, like Brightness) and settle into their step when you let go, the tab bar folds
-  to the open tab when you scroll down (point at it to open it again), and menus grow out of their button. Nothing to switch on. It follows your
-  system's **reduce motion** setting and Classic is not affected.
 
 > [!TIP]
 > It looks best with a background picture (Settings > Theme). On an older computer, **Normal** glass is the lighter
@@ -135,11 +119,20 @@ updating keeps it. The portable build has no uninstaller, so delete its data fol
   sudo cp 99-aula-control.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger
   ```
 
+  The AppImage carries update information, so tools like AppImageUpdate, Gear Lever or AppImageLauncher can update it
+  from the latest release (the release has an **Aula-Control-x86_64.AppImage.zsync** file for that).
+
 ## Community
 
 Join the [Discord server](https://discord.gg/BdeQygyRwN) to share ideas, ask for help or tell us about a problem. Ideas for new features are welcome.
 
 In the app, press **Support** (on the start screen and in the top bar) for the Discord invite and the other links.
+
+> [!WARNING]
+> If you find an issue or any problem with the project, please let us know on the [Discord server](https://discord.gg/BdeQygyRwN).
+> Please do not make changes to the repository (commits, pull requests and so on) without asking first. The project is kept
+> up to date from the maintainer's own local files, and changes made without asking would get in the way of that.
+> Thank you for understanding!
 
 ## Features
 
@@ -186,19 +179,7 @@ bit of sheen and a spindle hole, that turns clockwise once every 1.8 s (a record
 that the keyboard plays by itself from its own memory, so nothing is sent while it spins. The price is the upload: it is 16
 pictures instead of one, so the keyboard shows its progress bar for much longer (an estimate of about 20 seconds; it has been
 tested against the simulated keyboard only), and in this style covers are sent at least 15 seconds apart instead of 5. Switching
-style redraws the cover that is playing and sends it after the usual waits (or at once with **Send now**). The number of pictures and
-the speed are `VINYL_FRAMES` and `VINYL_MS` in `src/js/maxscreen.js`: fewer frames send faster, more turn smoother.
-
-Below it, **Custom GIF** puts a GIF of your own on the screen, like the keyboard's own software does. **Choose GIF…** (or drop a
-file on the card) and it is shown exactly as the screen will play it, with each frame's own delay; **Send GIF to keyboard** uploads
-it. It works with the cover switch off and without anything playing. **Fill** crops the GIF to the square screen, **Fit** shows all of
-it with black bars (remembered). The screen takes up to 255 pictures, but every one is 8 more chunks of upload time, so a GIF with more
-than 48 frames is thinned out over time (the loop keeps its speed and its length; a frame the GIF holds for long stays held) and a
-48-frame GIF is an upload of roughly a minute. Frame delays are held to what the screen can do (20 to 510 ms; a missing or tiny
-delay is played as 100 ms, as browsers do). A GIF and the covers cannot both be on the screen, so sending a GIF turns the cover switch
-off and says so; turn it on again to go back to covers. The app does not keep the GIF (the keyboard does); files over 25 MB are
-refused. The limit is `GIF_MAX_FRAMES` in `src/js/maxscreen.js`. Like the rest of the screen, this has been tested against the simulated
-keyboard only.
+style redraws the cover that is playing and sends it.
 
 **By connection**
 

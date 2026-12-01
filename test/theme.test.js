@@ -47,11 +47,19 @@ const prefsJson = (theme) => JSON.stringify({ demo: false, theme });
 
 // ------------------------------------------------------------------ theme.js
 
-test('with nothing saved the app stays dark, as it always was', () => {
-  const { T, dataset } = load();
-  assert.equal(T.pref(), 'dark');
-  assert.equal(T.resolved(), 'dark');
-  assert.equal(dataset.theme, 'dark');
+test('a new install (nothing saved) follows the system, so a light desktop gets the light look', () => {
+  const light = load({ system: 'light' });
+  assert.equal(light.T.pref(), 'system');
+  assert.equal(light.T.resolved(), 'light');
+  assert.equal(light.dataset.theme, 'light');
+  const dark = load({ system: 'dark' });
+  assert.equal(dark.T.pref(), 'system');
+  assert.equal(dark.dataset.theme, 'dark');
+});
+
+test('a new install tells the desktop app to follow the system too', () => {
+  const r = load({ withHost: true, system: 'light' });
+  assert.deepEqual(r.calls, ['system']);
 });
 
 test('a saved choice is applied immediately, before the page paints', () => {
@@ -64,9 +72,20 @@ test('the desktop app\'s data file wins over localStorage', () => {
   assert.equal(r.dataset.theme, 'light');
 });
 
-test('unknown or damaged values fall back to dark', () => {
-  for (const ls of [prefsJson('neon'), '{not json', '', JSON.stringify({ theme: 7 })]) {
-    assert.equal(load({ ls }).dataset.theme, 'dark', `for ${ls}`);
+test('settings saved before the theme choice existed keep the dark look they always had', () => {
+  // A saved theme that is missing or not one of the three: the person has settings, so they are not new. They stay dark.
+  for (const ls of [prefsJson('neon'), JSON.stringify({ theme: 7 }), JSON.stringify({ demo: false, low: 20 })]) {
+    const r = load({ ls, system: 'light' });
+    assert.equal(r.T.pref(), 'dark', `for ${ls}`);
+    assert.equal(r.dataset.theme, 'dark', `for ${ls}`);
+  }
+});
+
+test('empty or unreadable settings count as a new install: follow the system', () => {
+  for (const ls of ['{not json', '', '{}', '7', 'null']) {
+    const r = load({ ls, system: 'light' });
+    assert.equal(r.T.pref(), 'system', `for ${JSON.stringify(ls)}`);
+    assert.equal(r.dataset.theme, 'light', `for ${JSON.stringify(ls)}`);
   }
 });
 
@@ -227,7 +246,8 @@ test('light-theme refinements stay above the reduced-motion rule, which must rem
 
 test('app.js saves the choice with the other preferences and hands it to theme.js', () => {
   const app = read('src', 'js', 'app.js');
-  assert.match(app, /theme:\s*'dark'/, 'default is dark');
+  assert.doesNotMatch(app, /const prefs = \{[^}]*theme:/, 'no theme is forced in the defaults: theme.js knows if this is a new install');
+  assert.match(app, /prefs\.theme = T \? T\.pref\(\) : 'dark'/, 'a missing theme is whatever theme.js decided (system for a new install)');
   assert.match(app, /function setTheme\(pref\)[\s\S]*?prefs\.theme = pref;[\s\S]*?savePrefs\(\);[\s\S]*?T\.set\(pref\)/);
   assert.match(app, /T\.inkFor\(glowNow\)/, 'accent ink follows the live keyboard colour');
 });

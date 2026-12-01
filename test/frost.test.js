@@ -101,7 +101,7 @@ test('the switch is on the Theme page, hidden unless frosting works, and saved w
   assert.match(html, /<div class="srow" id="frostRow" hidden>/, 'hidden until app.js knows frosting is available');
   assert.match(html, /id="swFrost" role="switch" aria-checked="true" aria-label="Frosted window"/);
   const app = read('src', 'js', 'app.js');
-  assert.match(app, /theme: 'dark', frost: true \}/, 'on by default');
+  assert.match(app, /style: 'classic', frost: true \}/, 'on by default');
   assert.match(app, /prefs\.frost = prefs\.frost !== false/, 'anything but an explicit off means on');
   assert.match(app, /prefs\.frost = !prefs\.frost;\s*savePrefs\(\);/, 'the switch toggles and saves it');
   assert.match(app, /F\.set\(prefs\.frost && !picture\)/, 'a picture overrides the switch');
