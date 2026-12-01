@@ -62,6 +62,7 @@ html:not(.glass) #maxRoot .ka-exp {
   background: #000;
   box-shadow: inset 0 0 0 1px var(--line);
 }
+.seg-cover { width: 220px; max-width: 100%; } /* Square / Vinyl disc */
 .mx-cover-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .mx-cover-text .fh-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 .mx-cover-text .hint { margin: 0; }

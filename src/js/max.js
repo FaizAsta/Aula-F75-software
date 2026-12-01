@@ -947,16 +947,18 @@
     }
 
     /**
-     * Puts one picture (32768 bytes of RGB565, see maxscreen.js) on the keyboard's screen. USB-C only. It goes through the same
+     * Puts one picture (32768 bytes of RGB565, see maxscreen.js) on the keyboard's screen, or a loop of pictures when given an array
+     * of frames [{ px, ms }]: the keyboard plays a loop by itself, at the delays stored in the stream's header. USB-C only. It goes through the same
      * queue as every other write, so it never overlaps a lighting write. The keyboard shows its own progress screen for about
      * 1.5 s and keeps the picture in flash. `onProgress(done, total)` is called after every 4096-byte chunk.
      * A failure leaves the keyboard on its progress screen until the next complete upload, so the screen interface is let go
      * and opened afresh next time: an answer that arrives late must not be taken for the next upload's first one.
      */
-    uploadScreen(px, { onProgress } = {}) {
+    uploadScreen(picture, { onProgress } = {}) {
       return this._run('screen', async () => {
+        const build = () => (Array.isArray(picture) ? SCREEN.buildStream(picture) : SCREEN.buildStill(picture)); // a loop, or the still
         if (this.demo) {
-          const total = SCREEN.chunkCount(SCREEN.buildStill(px)); // the progress a real upload shows, chunk by chunk
+          const total = SCREEN.chunkCount(build()); // the progress a real upload shows, chunk by chunk
           for (let i = 1; i <= total; i++) {
             await sleep(110);
             if (onProgress) {
@@ -971,7 +973,7 @@
         }
         if (!this.cable) throw new MaxError(this.dongle ? 'The screen needs the USB-C cable: the 2.4G dongle cannot carry pictures.' : 'No F75 Max found.');
         if (!this.display) throw new MaxError('The keyboard’s screen interface was not found. Plug in the USB-C cable, close AULA’s own software and try again.');
-        const stream = SCREEN.buildStill(px);
+        const stream = build();
         const { before, after } = screenSteps(SCREEN.chunkCount(stream));
         try {
           await this.cable.run(before);

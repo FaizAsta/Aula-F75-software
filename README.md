@@ -174,11 +174,31 @@ USB-C cable (the keyboard's 2.4G dongle does not carry the screen's interface, a
 closed. Wireless, the picture you last sent stays on the screen, and the newest cover is sent as soon as the cable is plugged in. The
 keyboard keeps the picture in its own flash memory, so it stays on the screen after you unplug it, and turning the switch off does not
 erase it. It also means every upload rewrites that memory and the keyboard shows its own progress bar for a couple of seconds, so the
-app waits until a song has played for a few seconds, sends at most one cover a minute, and does not send a cover that is already on
+app waits until a song has played for about 5 seconds, never sends two covers less than 5 seconds apart, and does not send a cover that is already on
 the screen (the next song of the same album costs nothing). The upload follows what other projects confirmed on a real F75
 Max (the notes are credited in `src/js/maxscreen.js`); this app's version of it has been tested against a simulated keyboard
 only. The demo F75 Max "plays" a sample song with a drawn cover, so you can try the card without a
 keyboard or a player; nothing is sent anywhere.
+
+Under the switch, **Cover style** picks how the cover looks on the screen, and you can change it whenever you like (it is
+remembered): **Square** is the cover as one still picture, as before; **Vinyl disc** cuts the cover into a record, with grooves, a
+bit of sheen and a spindle hole, that turns clockwise once every 1.8 s (a record at 33 1/3 rpm). The turn is a loop of 16 pictures
+that the keyboard plays by itself from its own memory, so nothing is sent while it spins. The price is the upload: it is 16
+pictures instead of one, so the keyboard shows its progress bar for much longer (an estimate of about 20 seconds; it has been
+tested against the simulated keyboard only), and in this style covers are sent at least 15 seconds apart instead of 5. Switching
+style redraws the cover that is playing and sends it after the usual waits (or at once with **Send now**). The number of pictures and
+the speed are `VINYL_FRAMES` and `VINYL_MS` in `src/js/maxscreen.js`: fewer frames send faster, more turn smoother.
+
+Below it, **Custom GIF** puts a GIF of your own on the screen, like the keyboard's own software does. **Choose GIF…** (or drop a
+file on the card) and it is shown exactly as the screen will play it, with each frame's own delay; **Send GIF to keyboard** uploads
+it. It works with the cover switch off and without anything playing. **Fill** crops the GIF to the square screen, **Fit** shows all of
+it with black bars (remembered). The screen takes up to 255 pictures, but every one is 8 more chunks of upload time, so a GIF with more
+than 48 frames is thinned out over time (the loop keeps its speed and its length; a frame the GIF holds for long stays held) and a
+48-frame GIF is an upload of roughly a minute. Frame delays are held to what the screen can do (20 to 510 ms; a missing or tiny
+delay is played as 100 ms, as browsers do). A GIF and the covers cannot both be on the screen, so sending a GIF turns the cover switch
+off and says so; turn it on again to go back to covers. The app does not keep the GIF (the keyboard does); files over 25 MB are
+refused. The limit is `GIF_MAX_FRAMES` in `src/js/maxscreen.js`. Like the rest of the screen, this has been tested against the simulated
+keyboard only.
 
 **By connection**
 

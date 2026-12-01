@@ -32,6 +32,17 @@
   const MAX_FRAMES = 255; // the firmware's limit; data past it can overwrite the keyboard's own graphics
   const DISPLAY_PAGE = 0xff68;
   const ACK = [0x01, 0x5a, 0x02]; // what every chunk is answered with
+  // The spinning-vinyl style: the disc is drawn as a loop of pictures and the keyboard plays the loop by itself (the header's
+  // frame count and per-frame delays above), so nothing is sent while it spins. 16 frames of 112 ms is one turn in 1.8 s, which
+  // is a record at 33 1/3 rpm. Every frame is 8 more chunks on the wire, so this is the knob for "smoother" against "slower to send".
+  const VINYL_FRAMES = 16;
+  const VINYL_MS = 112;
+  // A custom GIF is sent the same way, as a loop. The firmware takes up to MAX_FRAMES, but every frame costs 8 chunks of upload time, so
+  // a longer GIF is thinned out to this many (see planGifFrames) instead of keeping the keyboard on its progress bar for minutes.
+  const GIF_MAX_FRAMES = 48;
+  const MIN_DELAY_MS = 20; // the screen's delay byte is in 2 ms ticks (2 to 510 ms); under 20 ms is faster than is worth asking for
+  const MAX_DELAY_MS = 510;
+  const SECONDS_PER_CHUNK = 1.5 / 9; // from the stated "about 1.5 s for a still picture" (9 chunks): an estimate, not a measurement
 
   /**
    * RGBA pixels (canvas ImageData order) to the screen's format: 5 bits red, 6 green, 5 blue, low byte first. Alpha is
@@ -92,6 +103,51 @@
 
   const chunkCount = (stream) => stream.length / CHUNK;
 
+  /** How many chunks an upload of this many frames is (a still is 9), known before the stream is built, for the progress. */
+  const chunksFor = (frameCount) => Math.ceil((STREAM_HEADER + frameCount * FRAME_BYTES) / CHUNK);
+
+  /** About how long an upload of this many frames keeps the keyboard on its progress bar, in seconds. An estimate scaled from a still. */
+  const estimateSeconds = (frameCount) => chunksFor(frameCount) * SECONDS_PER_CHUNK;
+
+  /**
+   * A GIF frame's delay as the keyboard will play it. Browsers show a delay of 10 ms or less (and a missing one) as 100 ms, because
+   * that is how GIFs made for old browsers are meant to look; the rest is held inside what the screen can do.
+   */
+  function gifDelay(ms) {
+    if (!Number.isFinite(ms) || ms <= 10) return 100;
+    return Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, Math.round(ms)));
+  }
+
+  /**
+   * Which of a GIF's frames go to the keyboard, and for how long each is shown: [{ index, ms }] from the delays of every frame
+   * (in ms, as the file has them). A GIF within `maxFrames` goes whole. A longer one is thinned out over TIME, not by dropping every
+   * n-th frame: the loop is cut into `maxFrames` equal slots and each slot shows the frame that was on screen when it began, so the
+   * speed and the length of the loop stay as they were, and a frame the GIF holds for a long time is not shown twice (the slots it
+   * covers merge into one longer frame, up to what the screen allows).
+   */
+  function planGifFrames(delaysMs, maxFrames = GIF_MAX_FRAMES) {
+    const d = delaysMs.map(gifDelay);
+    const n = d.length;
+    const cap = Math.max(1, Math.min(maxFrames, MAX_FRAMES));
+    if (n <= cap) return d.map((ms, index) => ({ index, ms }));
+    const total = d.reduce((a, b) => a + b, 0);
+    const slot = total / cap;
+    const out = [];
+    let i = 0;
+    let start = 0; // when source frame i begins
+    for (let j = 0; j < cap; j++) {
+      const t = j * slot;
+      while (i < n - 1 && start + d[i] <= t) {
+        start += d[i];
+        i++;
+      }
+      const last = out[out.length - 1];
+      if (last && last.index === i) last.ms += slot;
+      else out.push({ index: i, ms: slot });
+    }
+    return out.map((f) => ({ index: f.index, ms: Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, Math.round(f.ms))) }));
+  }
+
   /** Is this input report the keyboard's answer to one chunk? (Some stacks keep the report id in front.) */
   function isChunkAck(d) {
     if (!d || d.length < 3) return false;
@@ -110,17 +166,38 @@
   }
 
   /**
+   * The same for a loop of frames [{ px }]: every frame goes into the hash, and the result starts with "v" and the frame count, so a
+   * loop can never be taken for a still (8 hex digits) and the screen is re-sent when the style is switched.
+   */
+  function fingerprintFrames(frames) {
+    let h = 0x811c9dc5;
+    for (const f of frames) {
+      for (let i = 0; i < f.px.length; i++) {
+        h ^= f.px[i];
+        h = Math.imul(h, 0x01000193);
+      }
+      const ms = Number.isFinite(f.ms) ? Math.round(f.ms) : 0; // the same pictures at another speed are another upload
+      h = Math.imul(h ^ (ms & 0xff), 0x01000193);
+      h = Math.imul(h ^ ((ms >> 8) & 0xff), 0x01000193);
+    }
+    return `v${frames.length}-${(h >>> 0).toString(16).padStart(8, '0')}`;
+  }
+
+  /**
    * Decides when a cover may go to the keyboard. Every upload rewrites the screen's flash and shows the keyboard's progress screen for
    * a couple of seconds, so a cover is sent only when
    *   - it has stayed the current one for `settleMs` (skipping through songs sends nothing),
-   *   - `minGapMs` have passed since the last upload (the newest cover waits its turn), and
+   *   - `minGapMs` have passed since the last upload (the newest cover waits its turn; after a FAILED upload the longer
+   *     `failGapMs` applies instead, so a keyboard that refuses is not retried every few seconds), and
    *   - it is not the picture that is already on the screen (the next song of the same album costs nothing).
    * `now` is passed in so the rules can be tested without waiting.
    */
   class CoverGate {
-    constructor({ settleMs = 6000, minGapMs = 60000, lastPrint = '' } = {}) {
+    constructor({ settleMs = 5000, minGapMs = 5000, failGapMs = 60000, lastPrint = '' } = {}) {
       this.settleMs = settleMs;
       this.minGapMs = minGapMs;
+      this.failGapMs = failGapMs;
+      this.lastOk = true; // did the last upload work
       this.lastPrint = lastPrint; // fingerprint of what the screen shows
       this.lastAt = 0; // when the last upload was tried
       this.pending = null; // { print, since }
@@ -147,13 +224,19 @@
       if (!p) return null;
       if (p.print === this.lastPrint) return null;
       if (now - p.since < this.settleMs) return null;
-      if (this.lastAt && now - this.lastAt < this.minGapMs) return null;
+      if (this.lastAt && now - this.lastAt < this.gapMs()) return null;
       return p.print;
+    }
+
+    /** The wait after the last upload: the short one after a success, the long one after a failure. */
+    gapMs() {
+      return this.lastOk ? this.minGapMs : Math.max(this.minGapMs, this.failGapMs);
     }
 
     /** An upload was tried. A failure counts too, so a keyboard that refuses is not hammered. */
     tried(now, ok, print) {
       this.lastAt = now;
+      this.lastOk = !!ok;
       if (ok) {
         this.lastPrint = print;
         if (this.pending && this.pending.print === print) this.pending = null;
@@ -165,10 +248,10 @@
       const p = this.pending;
       if (!p || p.print === this.lastPrint) return null;
       const settle = Math.max(0, this.settleMs - (now - p.since));
-      const gap = this.lastAt ? Math.max(0, this.minGapMs - (now - this.lastAt)) : 0;
+      const gap = this.lastAt ? Math.max(0, this.gapMs() - (now - this.lastAt)) : 0;
       return Math.max(settle, gap);
     }
   }
 
-  return { WIDTH, HEIGHT, FRAME_BYTES, CHUNK, STREAM_HEADER, SLOT, MAX_FRAMES, DISPLAY_PAGE, ACK, rgbaToRgb565, rgb565ToRgba, buildStream, buildStill, chunkCount, isChunkAck, fingerprint, CoverGate };
+  return { WIDTH, HEIGHT, FRAME_BYTES, CHUNK, STREAM_HEADER, SLOT, MAX_FRAMES, DISPLAY_PAGE, ACK, VINYL_FRAMES, VINYL_MS, GIF_MAX_FRAMES, MIN_DELAY_MS, MAX_DELAY_MS, rgbaToRgb565, rgb565ToRgba, buildStream, buildStill, chunkCount, chunksFor, estimateSeconds, gifDelay, planGifFrames, isChunkAck, fingerprint, fingerprintFrames, CoverGate };
 });

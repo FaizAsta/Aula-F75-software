@@ -5,10 +5,24 @@
  *     sends it by itself when the cover changes (plus a "Send now" button for when waiting is not wanted).
  * The choice is remembered between runs.
  *
+ * The cover can be shown in two styles, switched in the card and remembered too:
+ *   - Square (the default): the cover as one still picture.
+ *   - Vinyl: the cover is cut into a record (grooves, a sheen, a spindle hole) that turns once every 1.8 s. The turn is a loop of
+ *     16 pictures that the keyboard plays by itself from its own memory (see VINYL_FRAMES in maxscreen.js), so nothing is sent while it
+ *     spins. The loop is 16 times the data of a still, so a vinyl upload keeps the keyboard on its progress bar for much longer and
+ *     the automatic mode leaves more time between uploads.
+ *
+ * Below the cover there is a second part, "Custom GIF", that does not depend on the switch or on what is playing: choose (or drop)
+ * a GIF file and it is shown exactly as the screen will play it, then sent with a button. It goes as a loop like the vinyl one (see
+ * planGifFrames in maxscreen.js: a long GIF is thinned out over time to GIF_MAX_FRAMES, keeping its speed). The browser's own
+ * ImageDecoder reads the file, so nothing is added to the app. A GIF and the covers cannot both be on the screen, so sending a GIF
+ * turns the cover switch off (and says so), otherwise the next song would replace it. The GIF itself is not remembered by the app
+ * (the keyboard keeps what it was sent); only the Fill/Fit choice is.
+ *
  * The picture reaches the keyboard through MaxSession.uploadScreen (max.js). Every upload rewrites the screen's flash and makes the
  * keyboard show its own progress bar for a couple of seconds, so the automatic mode is deliberately slow: see CoverGate in
- * maxscreen.js (the cover must stay for a few seconds, at most one upload a minute, and a picture already on the screen is not sent
- * again).
+ * maxscreen.js (the cover must stay for 5 seconds, uploads are at least 5 seconds apart, and a picture already on the screen is not
+ * sent again).
  */
 (function () {
   'use strict';
@@ -17,49 +31,287 @@
   if (!MS) return;
 
   const STORE_KEY = 'aula.max.screen.v1';
-  const SETTLE_MS = 6000;
-  const MIN_GAP_MS = 60000;
+  const SETTLE_MS = 5000; // a cover must have been the current one this long before it is sent
+  const MIN_GAP_MS = 5000; // least time between two uploads
+  const FAIL_GAP_MS = 60000; // after an upload that failed, wait longer before trying again
+  const VINYL_MIN_GAP_MS = 15000; // a vinyl upload is 16 pictures long, so uploads are further apart in that style
+  const STYLES = [
+    { id: 'square', label: 'Square' },
+    { id: 'vinyl', label: 'Vinyl disc' },
+  ];
+  const gapFor = (style) => (style === 'vinyl' ? VINYL_MIN_GAP_MS : MIN_GAP_MS);
+  const GIF_MAX_BYTES = 25 * 1024 * 1024; // a bigger file is refused rather than read
+  const GIF_FITS = [
+    { id: 'fill', label: 'Fill' },
+    { id: 'fit', label: 'Fit' },
+  ];
 
-  /** base64 of a picture file -> 128 x 128 RGB565, the cover filled and centred on black. Resolves { px, rgba }. */
-  async function coverToFrame(b64) {
+  /** base64 of a picture file -> ImageBitmap. The caller closes it. */
+  async function decodeCover(b64) {
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const bmp = await createImageBitmap(new Blob([bytes]));
+    return createImageBitmap(new Blob([bytes]));
+  }
+
+  /** The picture filled and centred on black in a size x size canvas (like background-size: cover). Resolves { canvas, g }. */
+  function fillSquare(bmp, size) {
+    const scale = Math.max(size / bmp.width, size / bmp.height);
+    let w = bmp.width;
+    let h = bmp.height;
+    let src = bmp;
+    // Halve in steps while it is more than twice too big: one big jump down leaves a harsh, aliased picture.
+    while (w * scale < w / 2 && w > size * 2 && h > size * 2) {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.floor(w / 2));
+      c.height = Math.max(1, Math.floor(h / 2));
+      const g = c.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(src, 0, 0, c.width, c.height);
+      src = c;
+      w = c.width;
+      h = c.height;
+    }
+    const s = Math.max(size / w, size / h);
+    const dw = w * s;
+    const dh = h * s;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, size, size);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, (size - dw) / 2, (size - dh) / 2, dw, dh);
+    return { canvas, g };
+  }
+
+  /** base64 of a picture file -> 128 x 128 RGB565, the cover filled and centred on black. Resolves { px, print }. */
+  async function coverToFrame(b64) {
+    const bmp = await decodeCover(b64);
     try {
       const size = MS.WIDTH;
-      const scale = Math.max(size / bmp.width, size / bmp.height);
-      let w = bmp.width;
-      let h = bmp.height;
-      let src = bmp;
-      // Halve in steps while it is more than twice too big: one big jump down leaves a harsh, aliased picture.
-      while (w * scale < w / 2 && w > size * 2 && h > size * 2) {
-        const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.floor(w / 2));
-        c.height = Math.max(1, Math.floor(h / 2));
-        const g = c.getContext('2d');
-        g.imageSmoothingQuality = 'high';
-        g.drawImage(src, 0, 0, c.width, c.height);
-        src = c;
-        w = c.width;
-        h = c.height;
-      }
-      const s = Math.max(size / w, size / h);
-      const dw = w * s;
-      const dh = h * s;
-      const out = document.createElement('canvas');
-      out.width = size;
-      out.height = size;
-      const g = out.getContext('2d', { willReadFrequently: true });
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, size, size);
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(src, (size - dw) / 2, (size - dh) / 2, dw, dh);
+      const { g } = fillSquare(bmp, size);
       const px = MS.rgbaToRgb565(g.getImageData(0, 0, size, size).data);
       return { px, print: MS.fingerprint(px) };
     } finally {
       if (bmp.close) bmp.close();
     }
+  }
+
+  /**
+   * The parts of a record that do not turn with the cover, drawn once on a transparent canvas of `size`: the grooves, a sheen (two
+   * bright wedges that stay where the light is while the record turns under them), the dark edge, the ring round the label and the
+   * spindle hole. Everything is a fraction of the record's radius `r`, so the look holds at any size.
+   */
+  function vinylOverlay(size, r) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const g = canvas.getContext('2d');
+    const c = size / 2;
+    const ring = (rad, width, style) => {
+      g.beginPath();
+      g.arc(c, c, rad, 0, Math.PI * 2);
+      g.lineWidth = width;
+      g.strokeStyle = style;
+      g.stroke();
+    };
+    const label = r * 0.3; // inside this the cover is left clean, like a record's label
+    const rim = r * 0.05;
+    // grooves
+    const step = r * 0.056;
+    for (let rad = label + step; rad < r - rim * 2; rad += step) ring(rad, r * 0.012, 'rgba(0,0,0,0.16)');
+    // sheen
+    if (g.createConicGradient) {
+      const cg = g.createConicGradient(Math.PI * 0.25, c, c);
+      cg.addColorStop(0, 'rgba(255,255,255,0)');
+      cg.addColorStop(0.07, 'rgba(255,255,255,0.3)');
+      cg.addColorStop(0.14, 'rgba(255,255,255,0)');
+      cg.addColorStop(0.5, 'rgba(255,255,255,0)');
+      cg.addColorStop(0.57, 'rgba(255,255,255,0.22)');
+      cg.addColorStop(0.64, 'rgba(255,255,255,0)');
+      cg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.beginPath();
+      g.arc(c, c, r - rim, 0, Math.PI * 2);
+      g.arc(c, c, label, 0, Math.PI * 2, true);
+      g.fillStyle = cg;
+      g.fill();
+    }
+    ring(r - rim / 2, rim, 'rgba(0,0,0,0.55)'); // the record's edge
+    ring(label, r * 0.014, 'rgba(0,0,0,0.5)'); // where the label ends and the grooves begin
+    // spindle hole: really see-through, so it shows the screen's black
+    g.beginPath();
+    g.arc(c, c, r * 0.056, 0, Math.PI * 2);
+    g.fillStyle = '#000';
+    g.fill();
+    ring(r * 0.062, r * 0.012, 'rgba(255,255,255,0.3)');
+    return canvas;
+  }
+
+  /**
+   * base64 of a picture file -> the loop of a record turning: `frames` pictures, the cover cut to a circle and turned a whole
+   * circle over the loop (clockwise, like a record seen from above). Drawn at twice the screen's size and shrunk, so the edge of the
+   * disc and the turning picture are smooth. Resolves { frames: [{ px, ms }], px (the first frame), print }.
+   */
+  async function coverToVinylFrames(b64, { frames = MS.VINYL_FRAMES, ms = MS.VINYL_MS } = {}) {
+    const bmp = await decodeCover(b64);
+    try {
+      const size = MS.WIDTH;
+      const big = size * 2;
+      const c = big / 2;
+      const r = c - big * 0.008; // a hair of black round the record
+      const art = fillSquare(bmp, big).canvas;
+      const overlay = vinylOverlay(big, r);
+      const work = document.createElement('canvas');
+      work.width = big;
+      work.height = big;
+      const gw = work.getContext('2d');
+      gw.imageSmoothingQuality = 'high';
+      const small = document.createElement('canvas');
+      small.width = size;
+      small.height = size;
+      const gs = small.getContext('2d', { willReadFrequently: true });
+      gs.imageSmoothingQuality = 'high';
+      const out = [];
+      for (let i = 0; i < frames; i++) {
+        gw.setTransform(1, 0, 0, 1, 0, 0);
+        gw.fillStyle = '#000';
+        gw.fillRect(0, 0, big, big);
+        gw.save();
+        gw.beginPath();
+        gw.arc(c, c, r, 0, Math.PI * 2);
+        gw.clip();
+        gw.translate(c, c);
+        gw.rotate((i / frames) * Math.PI * 2);
+        gw.drawImage(art, -r - 2, -r - 2, r * 2 + 4, r * 2 + 4); // a little over the record, so no turn leaves a gap at the rim
+        gw.restore();
+        gw.drawImage(overlay, 0, 0);
+        gs.fillStyle = '#000';
+        gs.fillRect(0, 0, size, size);
+        gs.drawImage(work, 0, 0, size, size);
+        out.push({ px: MS.rgbaToRgb565(gs.getImageData(0, 0, size, size).data), ms });
+      }
+      return { frames: out, px: out[0].px, print: MS.fingerprintFrames(out) };
+    } finally {
+      if (bmp.close) bmp.close();
+    }
+  }
+
+  /**
+   * The bytes of a GIF file -> the loop the keyboard will play: { frames: [{ px, ms }], px (the first), print, sourceFrames, width,
+   * height, loopMs }. Every frame is the GIF's picture put on the 128 x 128 screen: "fill" fills it and crops what sticks out (like
+   * the cover), "fit" shows the whole picture with black bars. Frames come out of the browser's ImageDecoder (which does the GIF's own
+   * transparency and disposal), and which of them go is MS.planGifFrames' decision. A GIF with one picture is a still: one frame.
+   */
+  async function gifToFrames(buf, { fit = 'fill', maxFrames = MS.GIF_MAX_FRAMES } = {}) {
+    const head = new Uint8Array(buf, 0, Math.min(6, buf.byteLength));
+    if (head.length < 6 || String.fromCharCode(...head.slice(0, 4)) !== 'GIF8') throw new Error('this is not a GIF file');
+    if (typeof ImageDecoder === 'undefined') throw new Error('this version of the app cannot read GIFs');
+    const dec = new ImageDecoder({ data: buf, type: 'image/gif' });
+    try {
+      await dec.tracks.ready;
+      await dec.completed;
+      const track = dec.tracks.selectedTrack;
+      const n = track ? track.frameCount : 0;
+      if (!n) throw new Error('there is no picture in this file');
+      // first the delay of every frame (only a decoded frame knows its own), then only the frames that are going to be used
+      const delays = [];
+      let width = 0;
+      let height = 0;
+      for (let i = 0; i < n; i++) {
+        const { image } = await dec.decode({ frameIndex: i });
+        delays.push(image.duration / 1000); // microseconds -> ms
+        width = image.displayWidth;
+        height = image.displayHeight;
+        image.close();
+      }
+      const plan = n === 1 ? [{ index: 0, ms: 100 }] : MS.planGifFrames(delays, maxFrames);
+      const size = MS.WIDTH;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const g = canvas.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingQuality = 'high';
+      const frames = [];
+      for (const { index, ms } of plan) {
+        const { image } = await dec.decode({ frameIndex: index });
+        const iw = image.displayWidth;
+        const ih = image.displayHeight;
+        const k = fit === 'fit' ? Math.min(size / iw, size / ih) : Math.max(size / iw, size / ih);
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, size, size);
+        g.drawImage(image, (size - iw * k) / 2, (size - ih * k) / 2, iw * k, ih * k);
+        image.close();
+        frames.push({ px: MS.rgbaToRgb565(g.getImageData(0, 0, size, size).data), ms });
+      }
+      return {
+        frames,
+        px: frames[0].px,
+        print: MS.fingerprintFrames(frames),
+        sourceFrames: n,
+        width,
+        height,
+        loopMs: frames.reduce((a, f) => a + f.ms, 0),
+      };
+    } finally {
+      dec.close();
+    }
+  }
+
+  /**
+   * Plays frames [{ px, ms }] on a 128 x 128 canvas the way the screen will (each frame for its own delay, the colours after the
+   * screen's colour depth). play() with the same key again is a no-op, so it can be called on every render.
+   */
+  function loopPlayer(canvas) {
+    let timer = 0;
+    let key = '';
+    let list = null;
+    let imgs = [];
+    let i = 0;
+    const draw = () => {
+      const g = canvas.getContext('2d');
+      if (!list) {
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, MS.WIDTH, MS.HEIGHT);
+        return;
+      }
+      if (!imgs[i]) imgs[i] = new ImageData(MS.rgb565ToRgba(list[i].px), MS.WIDTH, MS.HEIGHT);
+      g.putImageData(imgs[i], 0, 0);
+    };
+    const step = () => {
+      timer = setTimeout(() => {
+        if (!document.hidden) {
+          i = (i + 1) % list.length;
+          draw();
+        }
+        step();
+      }, list[i].ms);
+    };
+    const stop = () => {
+      clearTimeout(timer);
+      timer = 0;
+    };
+    return {
+      play(frames, k) {
+        if (key === k && list && (timer || list.length < 2)) return;
+        stop();
+        list = frames;
+        key = k;
+        imgs = [];
+        i = 0;
+        draw();
+        if (frames.length > 1) step();
+      },
+      stop,
+      clear() {
+        stop();
+        list = null;
+        key = '';
+        imgs = [];
+        draw();
+      },
+    };
   }
 
   /**
@@ -112,6 +364,11 @@
     }
     const state = {
       on: saved.on === true || (saved.on === undefined && saved.auto === true), // (an earlier build called the switch "auto")
+      style: saved.style === 'vinyl' ? 'vinyl' : 'square', // how the cover is shown: a still square, or a record that spins
+      gifFit: saved.gifFit === 'fit' ? 'fit' : 'fill', // how a custom GIF is put on the square screen: crop to fill it, or fit whole with bars
+      gif: null, // the chosen GIF as the screen will play it: { frames, px, print, sourceFrames, width, height, loopMs } (not remembered)
+      gifBusy: false, // a GIF is being read
+      gifNote: '',
       supported: !!np, // becomes false when the main process says this is not Windows
       track: null, // { key, title, artist, album, app, playing, cover, coverWhy }
       frame: null, // { key, px, print } of the current cover
@@ -119,19 +376,25 @@
       sending: null, // { done, total } while an upload is on the wire
       note: '',
     };
-    const gate = new MS.CoverGate({ settleMs: SETTLE_MS, minGapMs: MIN_GAP_MS, lastPrint: typeof saved.lastPrint === 'string' ? saved.lastPrint : '' });
+    const gate = new MS.CoverGate({ settleMs: SETTLE_MS, minGapMs: gapFor(state.style), failGapMs: FAIL_GAP_MS, lastPrint: typeof saved.lastPrint === 'string' ? saved.lastPrint : '' });
     let timer = 0;
     let off = null;
     let alive = false; // the card is on screen (the family is open)
     let reading = false; // the media reader is running: only while it is on
     let convertSeq = 0;
+    let spinTimer = 0; // steps the preview through the loop while the vinyl style is showing
+    let spinIdx = 0;
+    let spinFor = ''; // the print of the loop the timer is stepping
+    let gifBuf = null; // the bytes of the chosen GIF, kept so Fill / Fit can redraw it
+    let gifName = '';
+    let gifSeq = 0;
     let real = null; // what the computer's media session says is playing
     const shown = () => real || (max.demo ? demoInfo() : null); // the demo keyboard plays its sample when nothing real does
     const canShow = () => state.supported || !!max.demo;
 
     const save = () => {
       try {
-        if (storage) storage.setItem(STORE_KEY, JSON.stringify({ on: state.on, lastPrint: gate.lastPrint }));
+        if (storage) storage.setItem(STORE_KEY, JSON.stringify({ on: state.on, style: state.style, gifFit: state.gifFit, lastPrint: gate.lastPrint }));
       } catch (_) {
         /* not remembered */
       }
@@ -144,37 +407,150 @@
     const sendBtn = el('button', { class: 'btn', type: 'button', id: 'mxCoverSend', title: 'Send this cover now, without waiting', onclick: () => send(true) }, el('span', { class: 'lbl', text: 'Send now' }));
     const onBtn = el('button', { class: 'switch', id: 'mxCoverOn', role: 'switch', 'aria-checked': 'false', 'aria-label': 'Show the cover of what is playing on the keyboard’s screen', type: 'button', onclick: () => setOn(!state.on) }, el('i'));
     const hint = el('p', { class: 'hint', id: 'mxCoverHint' });
+    // Square or Vinyl: the same hold-and-drag pill as the other selectors.
+    const styleSeg = el('div', { class: 'seg seg-2 seg-cover', id: 'mxCoverStyle', role: 'radiogroup', 'aria-label': 'How the cover is shown on the keyboard’s screen', style: '--n:2' });
+    STYLES.forEach((o) => styleSeg.append(el('button', { class: 'seg-btn', role: 'radio', 'aria-checked': 'false', type: 'button', 'data-cover-style': o.id, text: o.label, onclick: () => setStyle(o.id) })));
+    if (window.AulaDragSeg) window.AulaDragSeg.attach(styleSeg, { pick: (i) => setStyle(STYLES[i].id) });
+    const styleHint = el('p', { class: 'hint', id: 'mxCoverStyleHint' });
     const body = el('div', { class: 'field', id: 'mxCoverBody' },
+      el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: 'Cover style' }), styleSeg),
+      styleHint,
       el('div', { class: 'mx-cover-row' }, preview, el('div', { class: 'mx-cover-text' }, nowLine, noteLine)),
       el('div', { class: 'btn-row' }, sendBtn));
+
+    // ---- the custom GIF part: its own preview, its own buttons, independent of the switch above
+    const gifPreview = el('canvas', { class: 'mx-cover', id: 'mxGifPreview', width: MS.WIDTH, height: MS.HEIGHT, 'aria-label': 'The GIF as the keyboard’s screen will play it', role: 'img' });
+    const gifPlayer = loopPlayer(gifPreview);
+    const gifInput = el('input', { type: 'file', accept: 'image/gif,.gif', id: 'mxGifFile', hidden: true, 'aria-label': 'Choose a GIF file', onchange: () => {
+      const f = gifInput.files && gifInput.files[0];
+      gifInput.value = ''; // the same file can be chosen again
+      if (f) loadGif(f);
+    } });
+    const gifPick = el('button', { class: 'btn', type: 'button', id: 'mxGifPick', title: 'Choose a GIF file (or drop one here)', onclick: () => gifInput.click() }, el('span', { class: 'lbl', text: 'Choose GIF…' }));
+    const gifSend = el('button', { class: 'btn', type: 'button', id: 'mxGifSend', title: 'Send this GIF to the keyboard’s screen', onclick: () => sendGif() }, el('span', { class: 'lbl', text: 'Send GIF to keyboard' }));
+    const gifNameLine = el('span', { class: 'grow fh-label', id: 'mxGifName', text: '' });
+    const gifInfoLine = el('p', { class: 'hint', id: 'mxGifInfo' });
+    const gifNoteLine = el('p', { class: 'hint', id: 'mxGifNote' });
+    const gifFitSeg = el('div', { class: 'seg seg-2 seg-cover', id: 'mxGifFit', role: 'radiogroup', 'aria-label': 'How the GIF is put on the keyboard’s square screen', style: '--n:2' });
+    GIF_FITS.forEach((o) => gifFitSeg.append(el('button', { class: 'seg-btn', role: 'radio', 'aria-checked': 'false', type: 'button', 'data-gif-fit': o.id, text: o.label, onclick: () => setGifFit(o.id) })));
+    if (window.AulaDragSeg) window.AulaDragSeg.attach(gifFitSeg, { pick: (i) => setGifFit(GIF_FITS[i].id) });
+    const gifBody = el('div', { class: 'field', id: 'mxGifBody' },
+      el('div', { class: 'field-head' }, el('h3', { text: 'Custom GIF' }), el('span', { class: 'exp-badge', text: 'Experimental' })),
+      el('p', { class: 'hint', text: `Choose a GIF (or drop one here) and the keyboard’s screen plays it by itself, over and over. It is sent as a loop of up to ${MS.GIF_MAX_FRAMES} pictures (a longer GIF is thinned out, keeping its speed), which is a long upload: the keyboard shows its progress bar the whole time. Sending a GIF turns off “Show the cover of what’s playing”, or the next song’s cover would replace it. This app does not keep the GIF; the keyboard does.` }),
+      el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: 'Picture' }), gifFitSeg),
+      el('p', { class: 'hint', text: 'Fill crops the GIF to fill the square screen; Fit shows all of it with black bars.' }),
+      el('div', { class: 'mx-cover-row' }, gifPreview, el('div', { class: 'mx-cover-text' }, gifNameLine, gifInfoLine, gifNoteLine)),
+      el('div', { class: 'btn-row' }, gifPick, gifSend),
+      gifInput);
+    gifBody.addEventListener('dragover', (e) => {
+      if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault();
+    });
+    gifBody.addEventListener('drop', (e) => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!f) return;
+      e.preventDefault();
+      loadGif(f);
+    });
 
     const node = el('div', { class: 'group', id: 'mxCoverCard' },
       el('div', { class: 'field' },
         el('div', { class: 'field-head' }, el('h3', { text: 'Screen cover' }), el('span', { class: 'exp-badge', text: 'Experimental' })),
         el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: 'Show the cover of what’s playing' }), onBtn),
         hint),
-      body);
+      body,
+      gifBody);
 
     const HINT_OFF = 'Off: the keyboard’s screen works as it normally does. Nothing is read from this computer and nothing is sent to the keyboard.';
-    const HINT_ON = 'On: when a song’s cover changes it is sent to the keyboard’s screen. Every upload rewrites the screen’s memory and the keyboard shows its own progress bar for a couple of seconds, so this waits until a song has played for a few seconds, sends at most one cover a minute, and skips a cover that is already on the screen. Needs the USB-C cable and Windows. Close AULA’s own software first. Turning this off stops sending; the last cover stays on the keyboard.';
+    const HINT_ON = 'On: when a song’s cover changes it is sent to the keyboard’s screen. Every upload rewrites the screen’s memory and the keyboard shows its own progress bar for a couple of seconds, so this waits until a song has been playing for about 5 seconds, never sends two covers less than 5 seconds apart, and skips a cover that is already on the screen. Needs the USB-C cable and Windows. Close AULA’s own software first. Turning this off stops sending; the last cover stays on the keyboard.';
+
+    const HINT_SQUARE = 'The cover as one still picture. Quick to send.';
+    const HINT_VINYL = `The cover is cut into a record that turns by itself on the keyboard, once every ${((MS.VINYL_FRAMES * MS.VINYL_MS) / 1000).toFixed(1)} s. The keyboard plays the turn from its own memory, so nothing is sent while it spins. But the upload is ${MS.VINYL_FRAMES} pictures instead of one: the keyboard shows its progress bar for much longer (roughly ${Math.round(MS.estimateSeconds(MS.VINYL_FRAMES) / 5) * 5} seconds, an estimate; nobody has timed it on a real screen yet), and covers are sent at least ${VINYL_MIN_GAP_MS / 1000} seconds apart.`;
 
     // ---- drawing
     function drawPreview() {
       const g = preview.getContext('2d');
       g.fillStyle = '#000';
       g.fillRect(0, 0, MS.WIDTH, MS.HEIGHT);
-      if (!state.frame) return;
-      g.putImageData(new ImageData(MS.rgb565ToRgba(state.frame.px), MS.WIDTH, MS.HEIGHT), 0, 0); // the picture after the screen's colour depth, as the keyboard will show it
+      const f = state.frame;
+      if (!f) return;
+      const list = f.frames || [{ px: f.px }];
+      const i = f.frames ? spinIdx % list.length : 0;
+      f.imgs = f.imgs || [];
+      if (!f.imgs[i]) f.imgs[i] = new ImageData(MS.rgb565ToRgba(list[i].px), MS.WIDTH, MS.HEIGHT);
+      g.putImageData(f.imgs[i], 0, 0); // the picture after the screen's colour depth, as the keyboard will show it
+    }
+
+    function stopSpin() {
+      clearInterval(spinTimer);
+      spinTimer = 0;
+      spinFor = '';
+    }
+
+    /** The vinyl style's preview turns, at the keyboard's own pace; a still has nothing to step. Safe to call as often as render does. */
+    function syncSpin() {
+      const f = state.frame;
+      if (!(state.on && alive && f && f.frames && f.frames.length > 1)) return stopSpin();
+      if (spinTimer && spinFor === f.print) return;
+      stopSpin();
+      spinFor = f.print;
+      spinIdx = 0;
+      spinTimer = setInterval(() => {
+        const cur = state.frame;
+        if (document.hidden || !cur || !cur.frames || cur.print !== spinFor) return; // nobody is looking, or a newer cover took over
+        spinIdx = (spinIdx + 1) % cur.frames.length;
+        drawPreview();
+      }, f.frames[0].ms);
     }
 
     const hasScreenLink = () => !!(max.demo || (max.cable && max.display));
 
+    /** The GIF part. It does not depend on the switch, so it is drawn on every render, switch on or off. */
+    function renderGif() {
+      for (const b of gifFitSeg.children) b.setAttribute('aria-checked', b.dataset.gifFit === state.gifFit ? 'true' : 'false');
+      gifFitSeg.style.setProperty('--i', Math.max(0, GIF_FITS.findIndex((o) => o.id === state.gifFit)));
+      const g = state.gif;
+      gifNameLine.textContent = state.gifBusy ? 'Reading the GIF…' : g ? gifName : 'No GIF chosen yet.';
+      let info = '';
+      let note = '';
+      if (g && !state.gifBusy) {
+        const n = g.frames.length;
+        if (n === 1) info = `${g.width} × ${g.height}, one picture (not animated)`;
+        else {
+          info = `${n} frames, a ${(g.loopMs / 1000).toFixed(1)} s loop`;
+          if (g.sourceFrames > n) info += `, thinned out from ${g.sourceFrames} frames`;
+        }
+      }
+      if (state.sending) note = `Sending to the keyboard… ${state.sending.done} of ${state.sending.total}`;
+      else if (state.gifNote) note = state.gifNote;
+      else if (g && !state.gifBusy) {
+        if (!hasScreenLink()) {
+          if (max.cable) note = 'The keyboard’s screen interface was not found. Close AULA’s own software, then unplug and plug in the cable again.';
+          else if (max.dongle) note = 'Wireless: the screen can only be reached over the USB-C cable.';
+          else note = 'Plug in the USB-C cable to send it.';
+        } else if (g.print === gate.lastPrint) note = 'This GIF is already on the keyboard’s screen.';
+        else note = `Sending takes roughly ${Math.round(MS.estimateSeconds(g.frames.length))} seconds (an estimate), during which the keyboard shows its progress bar.`;
+      }
+      if (max.demo && !state.sending) note = note ? `${note} (Demo keyboard: sending is simulated.)` : 'Demo keyboard: sending is simulated, nothing reaches a keyboard.';
+      gifInfoLine.textContent = info;
+      gifNoteLine.textContent = note;
+      gifSend.disabled = !g || state.gifBusy || !hasScreenLink() || !!state.sending || max.busy;
+      gifPick.disabled = state.gifBusy || !!state.sending;
+      if (g && alive) gifPlayer.play(g.frames, g.print);
+      else if (!g) gifPlayer.clear();
+      else gifPlayer.stop();
+    }
+
     function render() {
+      renderGif();
       onBtn.setAttribute('aria-checked', state.on ? 'true' : 'false');
       onBtn.disabled = !canShow() && !state.on; // where nothing can be read, it cannot be turned on
       body.hidden = !state.on;
       hint.textContent = !canShow() && !state.on ? 'Reading what is playing works on Windows only.' : state.on ? HINT_ON : HINT_OFF;
-      if (!state.on) return;
+      const idx = Math.max(0, STYLES.findIndex((o) => o.id === state.style));
+      for (const b of styleSeg.children) b.setAttribute('aria-checked', b.dataset.coverStyle === state.style ? 'true' : 'false');
+      styleSeg.style.setProperty('--i', idx);
+      styleHint.textContent = state.style === 'vinyl' ? HINT_VINYL : HINT_SQUARE;
+      if (!state.on) return syncSpin();
 
       const t = state.track;
       let now;
@@ -207,6 +583,7 @@
 
       sendBtn.disabled = !canShow() || !state.frame || !hasScreenLink() || !!state.sending || max.busy;
       drawPreview();
+      syncSpin();
     }
 
     // ---- what is playing
@@ -226,13 +603,14 @@
         render();
         return;
       }
-      if (state.frame && state.frame.key === info.key && state.frame.cover === info.cover) return render();
+      const style = state.style;
+      if (state.frame && state.frame.key === info.key && state.frame.cover === info.cover && state.frame.style === style) return render();
       state.converting = true;
       render();
       try {
-        const f = await coverToFrame(info.cover);
+        const f = style === 'vinyl' ? await coverToVinylFrames(info.cover) : await coverToFrame(info.cover);
         if (seq !== convertSeq || !state.on) return; // a newer song arrived (or it was turned off) while this one was being read
-        state.frame = { key: info.key, cover: info.cover, ...f };
+        state.frame = { key: info.key, cover: info.cover, style, ...f };
         gate.offer(f.print, Date.now());
       } catch (err) {
         if (seq !== convertSeq || !state.on) return;
@@ -248,9 +626,10 @@
     async function send(manual) {
       const f = state.frame;
       if (!state.on || !f || state.sending || !hasScreenLink() || max.busy) return;
-      state.sending = { done: 0, total: 9 };
+      const loop = f.frames || null; // the vinyl style goes as a loop of pictures, the square as one still
+      state.sending = { done: 0, total: MS.chunksFor(loop ? loop.length : 1) };
       render();
-      const r = await max.uploadScreen(f.px, {
+      const r = await max.uploadScreen(loop || f.px, {
         onProgress: (done, total) => {
           state.sending = { done, total };
           render();
@@ -307,6 +686,7 @@
       state.converting = false;
       state.note = '';
       gate.clear();
+      stopSpin();
       if (was && np) {
         try {
           np.stop();
@@ -322,6 +702,93 @@
       if (state.on) startReading();
       else stopReading();
       render();
+    }
+
+    // ---- the custom GIF
+    async function loadGif(file) {
+      if (!file) return;
+      state.gifNote = '';
+      if (file.size > GIF_MAX_BYTES) {
+        state.gifNote = `That file is ${(file.size / 1048576).toFixed(0)} MB; the most this reads is ${GIF_MAX_BYTES / 1048576} MB.`;
+        return render();
+      }
+      try {
+        gifBuf = await file.arrayBuffer();
+      } catch (err) {
+        state.gifNote = `The file could not be read (${String((err && err.message) || err).slice(0, 100)}).`;
+        return render();
+      }
+      gifName = file.name || 'GIF';
+      await buildGif();
+    }
+
+    /** Draws the chosen GIF for the screen (again, when Fill / Fit changed). */
+    async function buildGif() {
+      if (!gifBuf) return render();
+      const seq = ++gifSeq;
+      state.gifBusy = true;
+      state.gifNote = '';
+      render();
+      try {
+        const g = await gifToFrames(gifBuf, { fit: state.gifFit });
+        if (seq !== gifSeq) return;
+        state.gif = g;
+      } catch (err) {
+        if (seq !== gifSeq) return;
+        state.gif = null;
+        gifBuf = null;
+        gifName = '';
+        state.gifNote = `That file could not be used as a GIF: ${String((err && err.message) || err).slice(0, 120)}.`;
+      }
+      state.gifBusy = false;
+      render();
+    }
+
+    function setGifFit(id) {
+      if (!GIF_FITS.some((o) => o.id === id) || id === state.gifFit) return;
+      state.gifFit = id;
+      save();
+      if (gifBuf) buildGif();
+      else render();
+    }
+
+    async function sendGif() {
+      const g = state.gif;
+      if (!g || state.gifBusy || state.sending || !hasScreenLink() || max.busy) return;
+      const loop = g.frames.length > 1 ? g.frames : null; // a GIF with one picture goes as a still
+      state.sending = { done: 0, total: MS.chunksFor(g.frames.length) };
+      render();
+      const r = await max.uploadScreen(loop || g.frames[0].px, {
+        onProgress: (done, total) => {
+          state.sending = { done, total };
+          render();
+        },
+      });
+      state.sending = null;
+      gate.tried(Date.now(), !!r.ok, g.print); // so the covers know this is on the screen, and keep their waits
+      if (r.ok) {
+        if (!max.demo) save();
+        const hadCovers = state.on;
+        if (hadCovers) setOn(false); // the next song's cover would replace the GIF
+        const done = max.demo ? 'Demo: the GIF was “sent” (nothing reached a keyboard).' : 'GIF sent to the keyboard’s screen.';
+        toast(hadCovers ? `${done} “Show the cover of what’s playing” was turned off, so the next song does not replace it.` : done, 'ok', hadCovers ? 7000 : undefined);
+      } else {
+        toast(r.error, 'bad', 8000);
+      }
+      render();
+    }
+
+    /** Square <-> Vinyl. The cover that is playing is redrawn in the new style and goes through the usual waits before it is sent. */
+    function setStyle(id) {
+      if (!STYLES.some((o) => o.id === id) || id === state.style) return;
+      state.style = id;
+      gate.minGapMs = gapFor(id);
+      save();
+      if (reading && state.track) {
+        state.frame = null; // the old style's picture must not be sent while the new one is being drawn
+        gate.clear();
+        show(state.track);
+      } else render();
     }
 
     // ---- life: the card is on screen between start() and stop()
@@ -343,6 +810,7 @@
     function stop() {
       alive = false;
       stopReading();
+      gifPlayer.stop();
     }
 
     const unsub = [
@@ -362,11 +830,15 @@
         unsub.forEach((u) => u());
       },
       setOn,
+      setStyle,
+      loadGif,
+      setGifFit,
+      sendGif,
       render,
       state,
       gate,
     };
   }
 
-  window.AulaMaxScreenUI = { create, coverToFrame };
+  window.AulaMaxScreenUI = { create, coverToFrame, coverToVinylFrames, gifToFrames };
 })();

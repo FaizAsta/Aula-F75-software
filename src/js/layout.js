@@ -242,6 +242,15 @@
     const hit = MODELS.find((m) => m.match.test(name || ''));
     return hit ? hit.id : null;
   };
+  /**
+   * The model a real board of the F75 family is, for its picture on the Connected devices screen. A model the person picked in Settings
+   * (`modelSet`) wins, then the USB product name when it says, then `own`, the model of the person's own keyboard. The layout a demo
+   * keyboard is using never comes into it: callers pass the person's own model, not api.id.
+   */
+  api.deviceModel = (name, { modelSet = false, own = DEFAULT_MODEL } = {}) => {
+    const mine = BY_ID.has(own) ? own : DEFAULT_MODEL;
+    return modelSet ? mine : api.guessModel(name) || mine;
+  };
   /** How many entries the per-key colour block must have for every key of the layout in use to be paintable. */
   api.requiredLeds = () => Math.max(...api.KEYS.map((k) => k.led)) + 1;
   /** Whether a colour block with `lights` entries can hold every key of the layout in use. */

@@ -141,6 +141,33 @@ test('the gate: at most one upload a minute, and the newest cover is the one tha
   assert.equal(g.due(61000), 'c', 'after the minute the newest one goes, b is never sent');
 });
 
+test('the gate: by default a new cover goes out 5 s after the song changed, even right after an earlier upload', () => {
+  const g = new S.CoverGate();
+  assert.equal(g.settleMs, 5000);
+  assert.equal(g.minGapMs, 5000);
+  g.offer('a', 0);
+  assert.equal(g.due(4999), null);
+  assert.equal(g.due(5000), 'a');
+  g.tried(7000, true, 'a'); // the upload itself took 2 s
+  g.offer('b', 8000); // the song changed just after it
+  assert.equal(g.due(12999), null);
+  assert.equal(g.due(13000), 'b', 'no minute-long wait: 5 s after the change');
+  assert.equal(g.waitMs(9000), 4000);
+});
+
+test('the gate: after a FAILED upload it waits the long gap, so a refusing keyboard is not retried every few seconds', () => {
+  const g = new S.CoverGate({ settleMs: 5000, minGapMs: 5000, failGapMs: 60000 });
+  g.offer('a', 0);
+  assert.equal(g.due(5000), 'a');
+  g.tried(5000, false, 'a');
+  assert.equal(g.due(20000), null);
+  assert.equal(g.waitMs(20000), 45000);
+  assert.equal(g.due(65000), 'a', 'tried again after the long gap');
+  g.tried(65000, true, 'a');
+  g.offer('b', 66000);
+  assert.equal(g.due(71000), 'b', 'a success brings the short gap back');
+});
+
 test('the gate: a cover that is already on the screen is not sent again, also after a restart', () => {
   const g = new S.CoverGate({ settleMs: 0, minGapMs: 0, lastPrint: 'same' });
   g.offer('same', 0);
@@ -294,6 +321,147 @@ test('upload: the demo keyboard sends nothing, says so, and shows the progress a
   assert.equal(r.via, 'demo');
   assert.match(r.note, /nothing was sent/);
   assert.deepEqual(seen, Array.from({ length: 9 }, (_, i) => [i + 1, 9]));
+});
+
+// ------------------------------------------------------------------ the vinyl style: a loop instead of a still
+
+const loopOf = (n, ms = S.VINYL_MS) => Array.from({ length: n }, (_, i) => ({ px: solid(i * 10, 255 - i * 10, 7), ms }));
+
+test('vinyl: the loop fits what the screen takes, and one turn is a record at 33 1/3 rpm', () => {
+  assert.ok(S.VINYL_FRAMES >= 2 && S.VINYL_FRAMES <= S.MAX_FRAMES);
+  assert.ok(S.VINYL_MS / 2 >= 1 && S.VINYL_MS / 2 <= 255, 'the delay fits the header byte (2 ms ticks)');
+  assert.equal(S.VINYL_FRAMES * S.VINYL_MS, 1792, 'about 1.8 s for one turn');
+});
+
+test('vinyl: chunksFor knows the size of an upload before it is built, for a still and for a loop', () => {
+  assert.equal(S.chunksFor(1), 9);
+  for (const n of [1, 2, 3, S.VINYL_FRAMES]) assert.equal(S.chunksFor(n), S.chunkCount(S.buildStream(loopOf(n))), `${n} frames`);
+  assert.equal(S.chunksFor(S.VINYL_FRAMES), 8 * S.VINYL_FRAMES + 1, 'every frame is 8 chunks, the header costs one more');
+});
+
+test('vinyl: the fingerprint of a loop reads every frame, differs from a still and from another loop, and is stable', () => {
+  const a = loopOf(4);
+  const b = loopOf(4);
+  assert.equal(S.fingerprintFrames(a), S.fingerprintFrames(b));
+  assert.match(S.fingerprintFrames(a), /^v4-[0-9a-f]{8}$/);
+  b[3] = { px: solid(1, 2, 3), ms: 100 }; // only the LAST frame differs
+  assert.notEqual(S.fingerprintFrames(a), S.fingerprintFrames(b));
+  assert.notEqual(S.fingerprintFrames(loopOf(4)), S.fingerprintFrames(loopOf(5)));
+  assert.notEqual(S.fingerprintFrames([{ px: a[0].px }]), S.fingerprint(a[0].px), 'a loop is never taken for the still of its first frame');
+});
+
+test('vinyl: the loop header holds the frame count and every frame\'s delay', () => {
+  const st = S.buildStream(loopOf(S.VINYL_FRAMES));
+  assert.equal(st[0], S.VINYL_FRAMES);
+  for (let i = 0; i < S.VINYL_FRAMES; i++) assert.equal(st[1 + i], S.VINYL_MS / 2, `delay of frame ${i + 1}`);
+  assert.equal(st[1 + S.VINYL_FRAMES], 0, 'no delay past the last frame');
+});
+
+test('upload: a loop goes as begin, a header with ITS chunk count, every chunk acknowledged, commit; the keyboard got exactly the stream', async () => {
+  const { s, c, d } = await rig();
+  const frames = loopOf(3);
+  const total = S.chunksFor(3); // 25
+  const seen = [];
+  const r = await s.uploadScreen(frames, { onProgress: (done, t) => seen.push([done, t]) });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(c.ops(), ['18', '72', '02']);
+  assert.equal(d.chunks.length, total);
+  const all = new Uint8Array(total * 4096);
+  d.chunks.forEach((b, i) => all.set(b, i * 4096));
+  assert.deepEqual(all, S.buildStream(frames));
+  assert.deepEqual(nonZero(c.sent[1]), [[0, 4], [1, 0x72], [2, 1], [8, total]]);
+  assert.deepEqual(seen, Array.from({ length: total }, (_, i) => [i + 1, total]));
+});
+
+test('upload: a full vinyl loop (129 chunks) goes through, and the chunk count is split over both header bytes correctly', async () => {
+  const { s, c, d } = await rig();
+  const r = await s.uploadScreen(loopOf(S.VINYL_FRAMES));
+  assert.equal(r.ok, true, r.error);
+  assert.equal(d.chunks.length, 129);
+  assert.equal(c.sent[1][8], 129 & 0xff);
+  assert.equal(c.sent[1][9], 129 >> 8);
+});
+
+test('upload: a loop the screen cannot take is refused before anything is sent', async () => {
+  const { s, c, d } = await rig();
+  const r = await s.uploadScreen([]);
+  assert.equal(r.ok, false);
+  assert.equal(c.sent.length, 0);
+  assert.equal(d.chunks.length, 0);
+});
+
+test('upload: the demo keyboard shows the progress of a whole loop and sends nothing', async () => {
+  const s = new M.MaxSession({ delayMs: 0 });
+  await s.enterDemo();
+  const seen = [];
+  const r = await s.uploadScreen(loopOf(2), { onProgress: (done, total) => seen.push([done, total]) });
+  assert.equal(r.ok, true);
+  assert.equal(seen.length, S.chunksFor(2));
+  assert.deepEqual(seen[seen.length - 1], [17, 17]);
+});
+
+// ------------------------------------------------------------------ custom GIFs
+
+test('gif: a delay is played the way browsers play it, inside what the screen can do', () => {
+  assert.equal(S.gifDelay(0), 100, 'no delay is shown as 100 ms');
+  assert.equal(S.gifDelay(10), 100, '10 ms or less is shown as 100 ms');
+  assert.equal(S.gifDelay(NaN), 100);
+  assert.equal(S.gifDelay(11), S.MIN_DELAY_MS, 'faster than worth asking for is held at the floor');
+  assert.equal(S.gifDelay(40), 40);
+  assert.equal(S.gifDelay(5000), S.MAX_DELAY_MS, 'slower than the screen can wait is held at its limit');
+  assert.equal(S.MAX_DELAY_MS / 2, 255, 'the limit is the delay byte at its largest');
+});
+
+test('gif: a GIF within the frame limit goes whole, with every delay kept', () => {
+  assert.deepEqual(S.planGifFrames([100, 100, 40]), [{ index: 0, ms: 100 }, { index: 1, ms: 100 }, { index: 2, ms: 40 }]);
+  assert.deepEqual(S.planGifFrames([0, 5]), [{ index: 0, ms: 100 }, { index: 1, ms: 100 }]);
+  assert.deepEqual(S.planGifFrames([]), []);
+  const exactly = Array.from({ length: S.GIF_MAX_FRAMES }, () => 50);
+  assert.equal(S.planGifFrames(exactly).length, S.GIF_MAX_FRAMES, 'right at the limit is not thinned');
+});
+
+test('gif: a longer GIF is thinned out over time, so the loop keeps its speed and its length', () => {
+  const delays = Array.from({ length: 130 }, () => 30); // 3900 ms
+  const plan = S.planGifFrames(delays);
+  assert.equal(plan.length, S.GIF_MAX_FRAMES);
+  assert.ok(plan.every((f, i) => i === 0 || f.index > plan[i - 1].index), 'frames stay in order and none is used twice');
+  assert.ok(plan.every((f) => f.index >= 0 && f.index < 130));
+  assert.equal(plan[0].index, 0, 'it starts on the first frame');
+  const total = plan.reduce((a, f) => a + f.ms, 0);
+  assert.ok(Math.abs(total - 3900) <= S.GIF_MAX_FRAMES / 2 + 1, `the loop is ${total} ms, was 3900`);
+});
+
+test('gif: a frame the GIF holds for a long time is not repeated, its time is merged into one frame', () => {
+  const delays = [...Array.from({ length: 100 }, () => 30), 500, ...Array.from({ length: 20 }, () => 30)];
+  const plan = S.planGifFrames(delays);
+  assert.ok(plan.length <= S.GIF_MAX_FRAMES);
+  const idx = plan.map((f) => f.index);
+  assert.equal(new Set(idx).size, idx.length, 'no frame appears twice');
+  const hold = plan.find((f) => f.index === 100);
+  assert.ok(hold && hold.ms >= 400, `the held frame stays held (${hold && hold.ms} ms)`);
+});
+
+test('gif: whatever the delays, the plan always fits what the screen takes', () => {
+  for (const [n, d] of [[1, 100], [2, 3], [49, 20], [255, 20], [300, 2], [1000, 1000], [400, 0]]) {
+    const plan = S.planGifFrames(Array.from({ length: n }, () => d));
+    assert.ok(plan.length >= 1 && plan.length <= S.GIF_MAX_FRAMES, `${n} frames -> ${plan.length}`);
+    for (const f of plan) assert.ok(f.ms >= S.MIN_DELAY_MS && f.ms <= S.MAX_DELAY_MS && f.index < n);
+  }
+  const big = S.planGifFrames(Array.from({ length: 300 }, () => 20), 1000).length;
+  assert.ok(big > S.GIF_MAX_FRAMES && big <= S.MAX_FRAMES, `a bigger limit is allowed, but held to what the firmware takes (${big})`);
+});
+
+test('gif: the fingerprint also tells a faster loop from a slower one', () => {
+  const a = loopOf(3, 100);
+  const b = loopOf(3, 200);
+  assert.notEqual(S.fingerprintFrames(a), S.fingerprintFrames(b));
+  assert.equal(S.fingerprintFrames(a), S.fingerprintFrames(loopOf(3, 100)));
+});
+
+test('gif: the estimate of an upload grows with the frames and starts at the still\'s 1.5 s', () => {
+  assert.ok(Math.abs(S.estimateSeconds(1) - 1.5) < 1e-9);
+  assert.ok(S.estimateSeconds(S.GIF_MAX_FRAMES) > S.estimateSeconds(S.VINYL_FRAMES));
+  assert.ok(S.estimateSeconds(S.GIF_MAX_FRAMES) < 120, 'a full-size GIF is a minute or so, not many minutes');
 });
 
 test('the screen interface is not offered as a keyboard to confirm: an unnamed one is not counted twice', async () => {

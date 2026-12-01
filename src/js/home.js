@@ -403,8 +403,15 @@
     renderDevices();
   }
 
-  /** The picture of the F75 family boards: the model chosen in Settings (F75, F75 Pro or F87). */
-  const modelPic = () => (DP && DP.knows(window.AulaLayout && window.AulaLayout.id) ? window.AulaLayout.id : 'f75');
+  /**
+   * The picture of a real board of the F75 family (F75, F75 Pro or F87): the model the person chose in Settings, else the one its USB
+   * name says, else their own model (app.js modelFor). It is never the layout a demo is using, so a demo F87 started a moment ago does
+   * not put an F87 picture on the real F75.
+   */
+  const modelPic = (name) => {
+    const id = A.modelFor ? A.modelFor(name) : window.AulaLayout && window.AulaLayout.id;
+    return DP && DP.knows(id) ? id : 'f75';
+  };
 
   /** The simulated keyboards, in the order they are listed once the Demo keyboards button is pressed. */
   function demoItems() {
@@ -450,7 +457,7 @@
         sub: d.label && d.label !== d.name ? `${d.label} · ${d.id}` : d.id,
         supported: d.supported,
         family: d.family,
-        pic: isMax ? d.family : modelPic(), // the F75 Max and F75 HE have their own picture; the other boards are the model chosen in Settings
+        pic: isMax ? d.family : modelPic(d.name || d.label), // the F75 Max and F75 HE have their own picture; the other boards are the model they are (see modelPic)
         confirm: !!d.confirm,
         real: true,
         st,
@@ -460,7 +467,7 @@
       });
     }
     if (!out.length && s.battery.source === 'bluetooth' && s.battery.percent != null) {
-      out.push({ kind: 'bt', name: 'Bluetooth keyboard', sub: 'Battery only · reported by Windows', supported: true, real: true, pic: modelPic(), st: 'Battery', k: 'warn', bat: s.battery.percent });
+      out.push({ kind: 'bt', name: 'Bluetooth keyboard', sub: 'Battery only · reported by Windows', supported: true, real: true, pic: modelPic(''), st: 'Battery', k: 'warn', bat: s.battery.percent });
     }
     return out;
   }

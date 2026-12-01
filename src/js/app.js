@@ -134,6 +134,13 @@
   prefs.view = prefs.view === 'picture' ? 'picture' : 'live';
   if (!L.hasModel(prefs.model)) prefs.model = L.DEFAULT_MODEL;
   L.use(prefs.model);
+  // The model the person had before a demo of one particular model (a card on the Demo keyboards screen) started: see startDemo. It is
+  // saved with the other prefs, so a demo that is still on when the app is restarted can still put it back. Meaningless once the demo is off.
+  if (!prefs.demo || !L.hasModel(prefs.modelBeforeDemo)) delete prefs.modelBeforeDemo;
+  /** The model of the person's own keyboard: the one they had before a demo changed the layout, or the one in use when no demo has. */
+  const ownModel = () => (prefs.demo && L.hasModel(prefs.modelBeforeDemo) ? prefs.modelBeforeDemo : prefs.model);
+  /** The model a real keyboard of the F75 family is, for its picture on the Connected devices screen (layout.js deviceModel). It never follows a demo. */
+  const modelFor = (name) => L.deviceModel(name, { modelSet: prefs.modelSet === true, own: ownModel() });
   // Colour theme: dark (the original look), light, or system. theme.js already applied the saved one before first paint.
   if (!['dark', 'light', 'system'].includes(prefs.theme)) prefs.theme = 'dark';
   if (T && T.pref() !== prefs.theme) T.set(prefs.theme);
@@ -483,7 +490,10 @@
    */
   function applyModel(id, { manual = false } = {}) {
     if (!L.hasModel(id)) return;
-    if (manual) prefs.modelSet = true;
+    if (manual) {
+      prefs.modelSet = true;
+      delete prefs.modelBeforeDemo; // a model picked by hand in Settings during a demo is theirs to keep: the demo ending must not undo it
+    }
     prefs.model = id;
     savePrefs();
     if (L.use(id)) {
@@ -2235,17 +2245,17 @@
     refreshIfaces();
   }
 
-  // The model the person had before a demo of one particular model (a card on the Demo keyboards screen) started. It is put back when the
-  // demo ends, unless they picked a model by hand in Settings meanwhile, so trying the demo F87 does not leave a real F75 drawn as an F87.
-  let modelBeforeDemo = null;
+  // prefs.modelBeforeDemo (see where the prefs are loaded) is put back when the demo ends, unless they picked a model by hand in Settings
+  // meanwhile (applyModel drops it then), so trying the demo F87 does not leave a real F75 drawn as an F87. This holds whether or not
+  // the model had been chosen by hand before the demo.
 
   async function setDemo(on, label = 'Demo keyboard') {
     if (on && MXU && MXU.active() && MXU.max.demo) MXU.leave(); // the demo F75 Max gives way to the demo F75
     prefs.demo = !!on;
-    if (!on && modelBeforeDemo !== null) {
-      const back = modelBeforeDemo;
-      modelBeforeDemo = null;
-      if (!prefs.modelSet && back !== prefs.model) applyModel(back);
+    if (!on) {
+      const back = prefs.modelBeforeDemo;
+      delete prefs.modelBeforeDemo;
+      if (L.hasModel(back) && back !== prefs.model) applyModel(back);
     }
     savePrefs();
     session.disconnect();
@@ -2259,7 +2269,7 @@
   /** The simulated keyboard as one exact model: 'f75', 'f75pro' or 'f87' (the cards of the Demo keyboards screen). */
   async function startDemo(modelId) {
     if (!L.hasModel(modelId)) return setDemo(true);
-    if (modelBeforeDemo === null) modelBeforeDemo = prefs.model;
+    if (!L.hasModel(prefs.modelBeforeDemo)) prefs.modelBeforeDemo = prefs.model; // saved by applyModel just below
     const label = `Demo ${L.modelName(modelId)}`;
     if (prefs.demo) {
       // Already simulating: applyModel starts the simulated keyboard again on the new model.
@@ -3072,7 +3082,7 @@
     if (MXU) MXU.watch();
   }
 
-  window.aulaApp = { session, view, prefs, setTab, setDemo, startDemo, toast, keys: KUI, max: MXU, styleOwed, styleStart, chooseStyle, styleOptions, previewBg, theme: () => (T ? T.resolved() : 'dark') };
+  window.aulaApp = { session, view, prefs, setTab, setDemo, startDemo, ownModel, modelFor, toast, keys: KUI, max: MXU, styleOwed, styleStart, chooseStyle, styleOptions, previewBg, theme: () => (T ? T.resolved() : 'dark') };
 
   // Preview mode (see PV above): follow the page around this one, and say when the picture is worth showing.
   if (PV) {
