@@ -19,7 +19,7 @@ name: Build and release
 #   1. unpacks the zip waiting in main's top folder (for example aula-control-v1_4_7.zip), if there is one: the project's files are
 #      replaced by the zip's, and the .github folder is never touched,
 #   2. sets the version you typed in package.json on main,
-#   3. builds Windows (Setup + Portable) and Linux (AppImage + .deb + .tar.gz),
+#   3. builds Windows (Setup + Portable) and Linux (AppImage + its .zsync update file + .deb + .tar.gz),
 #   4. publishes the release v<version> with the header "What's new in <version>" and the text you typed under it (a release that
 #      already exists keeps the text on its page when you type nothing; typing a text replaces it),
 #   5. moves the zip to the dev branch (it is removed from main).
@@ -204,6 +204,8 @@ jobs:
         with:
           node-version: 20
       - run: npm install --no-audit --no-fund
+      - name: Install zsync (the build uses it to make the AppImage's .zsync update file)
+        run: sudo apt-get update && sudo apt-get install -y zsync
       - run: npm run dist:linux -- --publish never
       - name: Make the .tar.gz (the unpacked app plus the udev rule)
         run: |
@@ -221,6 +223,7 @@ jobs:
           name: linux
           path: |
             dist/*.AppImage
+            dist/*.AppImage.zsync
             dist/*.deb
             dist/*.tar.gz
             linux/99-aula-control.rules
