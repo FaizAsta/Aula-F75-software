@@ -43,10 +43,11 @@
 **An unofficial Windows and Linux app for AULA F75 keyboards.**<br>
 Battery, lighting effects, per-key RGB and a live preview.
 
-[![Website](https://img.shields.io/badge/website-open-0053f1)](https://faizasta.github.io/Aula-F75-software/)
-[![Version](https://img.shields.io/github/v/release/FaizAsta/Aula-F75-software?label=version&color=blue)](../../releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20%7C%20Linux-0078d4)](#download)
-[![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/BdeQygyRwN)
+[![Website](https://img.shields.io/badge/WEBSITE-OPEN-0053f1?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=14161f)](https://faizasta.github.io/Aula-F75-software/)
+[![Version](https://img.shields.io/github/v/release/FaizAsta/Aula-F75-software?style=for-the-badge&label=VERSION&logo=github&logoColor=white&labelColor=14161f&color=0053f1)](../../releases)
+[![Downloads](https://img.shields.io/github/downloads/FaizAsta/Aula-F75-software/total?style=for-the-badge&label=DOWNLOADS&logo=github&logoColor=white&labelColor=14161f&color=22c55e)](../../releases)
+[![Platform](https://img.shields.io/badge/PLATFORM-WINDOWS%20%7C%20LINUX-0078d4?style=for-the-badge&logo=linux&logoColor=white&labelColor=14161f)](#download)
+[![Discord](https://img.shields.io/badge/DISCORD-JOIN%20THE%20SERVER-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=14161f)](https://discord.gg/BdeQygyRwN)
 
 [**Website**](https://faizasta.github.io/Aula-F75-software/) · [**Download**](../../releases) · [Features](#features) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting) · [Discord](https://discord.gg/BdeQygyRwN)
 
