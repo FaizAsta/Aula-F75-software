@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="48" viewBox="0 0 180 48" role="img" aria-label="Download">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f7bff"/>
+      <stop offset="1" stop-color="#6a3cff"/>
+    </linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".30"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="178" height="46" rx="23" fill="url(#g)"/>
+  <path d="M24 1H156A23 23 0 0 1 179 24H1A23 23 0 0 1 24 1Z" fill="url(#s)"/>
+  <rect x="1.5" y="1.5" width="177" height="45" rx="22.5" fill="none" stroke="#fff" stroke-opacity=".28"/>
+  <g transform="translate(22 12)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/>
+  </g>
+  <text x="56" y="30" fill="#fff" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" letter-spacing=".3">Download</text>
+</svg>
