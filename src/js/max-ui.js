@@ -285,9 +285,7 @@
 
     /** The F75 Max's Keyboard page: key response, sleep and the key locks (what the app last sent: the Max cannot be read back). */
     function buildSettingsPage() {
-      // The screen is the F75 Max's (128 x 128, USB-C only); it has its own card under the settings.
-      if (screenCard) screenCard.stop();
-      screenCard = FAM.id === 'max' && window.AulaMaxScreenUI ? window.AulaMaxScreenUI.create({ max, el, storage, toast, host: window.aulaHost }) : null;
+      // The F75 Max's screen cards ("Screen cover" and "Custom GIF") are on the Lighting page, not here.
       refs.resp = seg('mxResp', 5, ['1', '2', '3', '4', '5'], 'Key response', (v) => max.setSettings({ response: v + 1 }));
       refs.sleep = el('select', { class: 'select', id: 'mxSleep', 'aria-label': 'Lights and keyboard go to sleep after' });
       for (const o of MX.SLEEP) refs.sleep.append(el('option', { value: o.value, text: o.label }));
@@ -310,8 +308,7 @@
             toggle('mxFn', 'Swap F-keys and media keys', 'fnSwitch'),
             el('div', { class: 'field' },
               el('p', { class: 'hint first', text: 'The keyboard cannot be asked what it holds, so Apply writes all of these from what this app last sent. Over 2.4G only response, sleep and the F-key swap are sent; the key locks need the USB-C cable.' }),
-              el('div', { class: 'btn-row' }, refs.applyS)))),
-        screenCard ? el('div', { class: 'split split-even' }, screenCard.node) : null);
+              el('div', { class: 'btn-row' }, refs.applyS)))));
     }
 
     /**
@@ -346,6 +343,10 @@
         el('span', { class: 'exp-badge', text: 'Experimental' }),
         el('p', { class: 'hint', text: FAM.note }));
 
+      // The F75 Max's screen cards (maxscreen-ui.js): both go on the Lighting page below.
+      if (screenCard) screenCard.stop();
+      screenCard = FAM.id === 'max' && window.AulaMaxScreenUI ? window.AulaMaxScreenUI.create({ max, el, storage, toast, host: window.aulaHost }) : null;
+
       // ---- lighting
       refs.effects = el('div', { class: 'effects', role: 'radiogroup', 'aria-label': 'Lighting effect' });
       refs.fx = new Map();
@@ -376,29 +377,35 @@
       refs.swatches.append(el('button', { class: 'swatch rainbow', type: 'button', role: 'radio', 'aria-checked': 'false', 'data-hex': 'rainbow', title: 'Multicolour', 'aria-label': 'Multicolour', onclick: () => max.setLighting({ colorful: true }) }));
       refs.applyL = el('button', { class: 'btn primary', type: 'button', id: 'mxApplyL', onclick: () => applyLighting() }, el('span', { class: 'lbl', text: 'Apply to keyboard' }));
 
+      const effectsBlock = el('div', { class: 'block' },
+        el('div', { class: 'eff-top' },
+          el('div', { class: 'block-head' }, el('h2', { text: 'Effect' }), el('span', { class: 'val', id: 'mxEffName' })),
+          el('p', { class: 'eff-desc', id: 'mxEffDesc' }),
+          el('div', { class: 'eff-chips', id: 'mxEffChips' })),
+        refs.effects,
+        el('p', { class: 'note', id: 'mxEffNote' }));
+      const controlsGroup = el('div', { class: 'group' },
+        el('div', { class: 'field', id: 'mxBrightField' },
+          el('div', { class: 'field-head' }, el('h3', {}, ico('bright'), 'Brightness'), el('span', { class: 'fh-right' }, meter('mxMeterBright', BL), el('span', { class: 'val', id: 'mxValBright' }))),
+          el('div', { class: 'range-wrap' }, refs.bright, el('div', { class: 'range-ends', 'aria-hidden': 'true' }, el('span', { text: 'Min' }), el('span', { text: 'Max' })))),
+        el('div', { class: 'field', id: 'mxSpeedField' },
+          el('div', { class: 'field-head' }, el('h3', {}, ico('speed'), 'Speed'), el('span', { class: 'fh-right' }, meter('mxMeterSpeed', 5), el('span', { class: 'val', id: 'mxValSpeed' }))),
+          refs.speed),
+        el('div', { class: 'field', id: 'mxDirField' }, el('div', { class: 'field-head' }, el('h3', {}, ico('direction'), 'Direction'), el('span', { class: 'val', id: 'mxValDir' })), refs.dir),
+        el('div', { class: 'field', id: 'mxColourField' },
+          el('div', { class: 'field-head' }, el('h3', {}, ico('colour'), 'Colour'), el('span', { class: 'val', id: 'mxValColour' })),
+          refs.swatches,
+          refs.light.node,
+          el('p', { class: 'hint', id: 'mxColourHint' })),
+        el('div', { class: 'field' }, el('div', { class: 'btn-row first' }, refs.applyL)));
+      // On the F75 Max each column stacks its own cards: the effects with the "Custom GIF" card under them, and the lighting controls with the
+      // "Screen cover" card under them (max.css: mx-split-cover, mx-col). Every other keyboard has the two plain columns.
       const lighting = el('div', { id: 'mxLighting' },
-        el('div', { class: 'split' },
-          el('div', { class: 'block' },
-            el('div', { class: 'eff-top' },
-              el('div', { class: 'block-head' }, el('h2', { text: 'Effect' }), el('span', { class: 'val', id: 'mxEffName' })),
-              el('p', { class: 'eff-desc', id: 'mxEffDesc' }),
-              el('div', { class: 'eff-chips', id: 'mxEffChips' })),
-            refs.effects,
-            el('p', { class: 'note', id: 'mxEffNote' })),
-          el('div', { class: 'group' },
-            el('div', { class: 'field', id: 'mxBrightField' },
-              el('div', { class: 'field-head' }, el('h3', {}, ico('bright'), 'Brightness'), el('span', { class: 'fh-right' }, meter('mxMeterBright', BL), el('span', { class: 'val', id: 'mxValBright' }))),
-              el('div', { class: 'range-wrap' }, refs.bright, el('div', { class: 'range-ends', 'aria-hidden': 'true' }, el('span', { text: 'Min' }), el('span', { text: 'Max' })))),
-            el('div', { class: 'field', id: 'mxSpeedField' },
-              el('div', { class: 'field-head' }, el('h3', {}, ico('speed'), 'Speed'), el('span', { class: 'fh-right' }, meter('mxMeterSpeed', 5), el('span', { class: 'val', id: 'mxValSpeed' }))),
-              refs.speed),
-            el('div', { class: 'field', id: 'mxDirField' }, el('div', { class: 'field-head' }, el('h3', {}, ico('direction'), 'Direction'), el('span', { class: 'val', id: 'mxValDir' })), refs.dir),
-            el('div', { class: 'field', id: 'mxColourField' },
-              el('div', { class: 'field-head' }, el('h3', {}, ico('colour'), 'Colour'), el('span', { class: 'val', id: 'mxValColour' })),
-              refs.swatches,
-              refs.light.node,
-              el('p', { class: 'hint', id: 'mxColourHint' })),
-            el('div', { class: 'field' }, el('div', { class: 'btn-row first' }, refs.applyL)))));
+        screenCard
+          ? el('div', { class: 'split mx-split-cover' },
+            el('div', { class: 'mx-col' }, effectsBlock, screenCard.gifNode),
+            el('div', { class: 'mx-col' }, controlsGroup, screenCard.coverNode))
+          : el('div', { class: 'split' }, effectsBlock, controlsGroup));
 
       // ---- per-key
       // The painting happens on the keyboard picture at the top of the window (the F75 screen does the same): the picture's pointer goes to

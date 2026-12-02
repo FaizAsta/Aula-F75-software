@@ -88,7 +88,7 @@ I don't even know coding, so **use it at your own risk**, or leave if you have a
 AI. If you have a personal problem with that, you're free to leave. I'm not earning anything from it, so I don't need to
 worry about it. I just want to share.
 
-**Tested only on the AULA F75.** Every other model (F75 Pro, F87, F75 Max, F75 HE) is untested, so I don't know if it works.
+**Tested on the AULA F75, F75 Max and F75 HE.** The other models (F75 Pro, F87) are untested, so I don't know if they work.
 If you get an error, comment on the release.
 
 Not affiliated with AULA.
@@ -134,6 +134,12 @@ In the app, press **Support** (on the start screen and in the top bar) for the D
 > up to date from the maintainer's own local files, and changes made without asking would get in the way of that.
 > Thank you for understanding!
 
+## Languages
+
+Aula Control speaks **English, Russian (Русский) and Arabic (العربية)**. Pick one in **Settings > App > Language**; the whole app changes at once and the choice is remembered. Arabic is shown right to left, while the keyboard picture, sliders and tab bars keep their usual direction. Dates and times follow the chosen language.
+
+The app is written in English and translates what is on screen, so anything without a translation simply stays English. The words live in `src/js/i18n-ru.js` and `src/js/i18n-ar.js` (`'English text': 'Translation'`, with `{#n}` for a number and `{name}` for any text). To add a language, add it to `LANGS` in `src/js/i18n.js`, add `src/js/i18n-<code>.js`, and load it in `src/index.html`. Low-level connection and protocol diagnostics (the connection log and the compatibility report) stay in English so they are easy to share when asking for help.
+
 ## Features
 
 **By keyboard model**
@@ -147,39 +153,7 @@ In the app, press **Support** (on the start screen and in the top bar) for the D
 | Key assignment (experimental) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Own Keyboard section, in place of the Keys tab | ❌ | ❌ | ❌ | ✅ | ✅ |
 | Cover of what is playing on the keyboard's screen (experimental, Windows) | ❌ | ❌ | ❌ | ✅ | ❌ |
-| Tested by the author | ✅ | ❌ | ❌ | ❌ | ❌ |
-
-The **F75 HE** (the Hall-effect F75) is experimental. It does not speak the F75's protocol: it belongs to AULA's "HFD" family,
-and this app follows that protocol as another project decoded it from AULA's own driver. Reading from a real F75 HE (who it is,
-its lighting and its per-key colours, over USB-C and over the 2.4G dongle) has been checked. The effects are the ones AULA's own
-web driver offers, with its names and mode numbers, and the lighting bytes the app writes for each are the ones that driver was
-seen to write to a real F75 HE (a capture of it clicking every effect is in `test/fixtures`). That driver has no Off, so the app's
-Off sends Static in black. The app's own writes have not been confirmed on a real F75 HE yet. The app asks the keyboard who it is before it writes anything, only ever sends the
-lighting and per-key colour commands (never a reset, calibration or firmware command), and does not touch the Hall-effect
-settings, so what you set in AULA's own driver stays as it is. The picture and the key layout of the F75 HE are provisional. If
-a key lights the wrong cap, or anything else misbehaves, please say what you saw.
-
-The **F75 Max's screen** (128 x 128) can show the cover of whatever Windows is playing (Spotify, Apple Music, a browser tab,
-the Windows media player: anything that tells Windows what it plays, with its cover). Open the Keyboard section of the F75 Max, look under *Screen cover* and turn on **Show the cover of what's playing**. It is **off**
-by default, and off means off: nothing is read from the computer, nothing is sent to the keyboard and its screen works as it
-normally does. The choice is remembered. On, the cover is sent when it changes (**Send now** sends it without waiting). It needs the
-USB-C cable (the keyboard's 2.4G dongle does not carry the screen's interface, and Bluetooth does not either) and AULA's own software
-closed. Wireless, the picture you last sent stays on the screen, and the newest cover is sent as soon as the cable is plugged in. The
-keyboard keeps the picture in its own flash memory, so it stays on the screen after you unplug it, and turning the switch off does not
-erase it. It also means every upload rewrites that memory and the keyboard shows its own progress bar for a couple of seconds, so the
-app waits until a song has played for about 5 seconds, never sends two covers less than 5 seconds apart, and does not send a cover that is already on
-the screen (the next song of the same album costs nothing). The upload follows what other projects confirmed on a real F75
-Max (the notes are credited in `src/js/maxscreen.js`); this app's version of it has been tested against a simulated keyboard
-only. The demo F75 Max "plays" a sample song with a drawn cover, so you can try the card without a
-keyboard or a player; nothing is sent anywhere.
-
-Under the switch, **Cover style** picks how the cover looks on the screen, and you can change it whenever you like (it is
-remembered): **Square** is the cover as one still picture, as before; **Vinyl disc** cuts the cover into a record, with grooves, a
-bit of sheen and a spindle hole, that turns clockwise once every 1.8 s (a record at 33 1/3 rpm). The turn is a loop of 16 pictures
-that the keyboard plays by itself from its own memory, so nothing is sent while it spins. The price is the upload: it is 16
-pictures instead of one, so the keyboard shows its progress bar for much longer (an estimate of about 20 seconds; it has been
-tested against the simulated keyboard only), and in this style covers are sent at least 15 seconds apart instead of 5. Switching
-style redraws the cover that is playing and sends it.
+| Tested by the author | ✅ | ❌ | ❌ | ✅ | ✅ |
 
 **By connection**
 
@@ -237,7 +211,7 @@ with a simulated keyboard (the Demo keyboard, or a simulated dongle). Click a pi
 <tr>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/lighting-glass-realistic.png"><img src="docs/screenshots/lighting-glass-realistic.png" alt="The Lighting tab in the Liquid glass UI with Realistic glass, dark theme" width="260"></a><br><sub>Liquid glass: Realistic</sub></td>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/max.png"><img src="docs/screenshots/max.png" alt="The Lighting tab of an F75 Max on its 2.4G dongle, with the picture of the white, blue and purple board" width="260"></a><br><sub>F75 Max (experimental): Lighting</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen.png"><img src="docs/screenshots/max-screen.png" alt="The Keyboard section of an F75 Max with the Screen cover card: the cover that is playing, shown as the keyboard's screen will show it" width="260"></a><br><sub>F75 Max (experimental): Screen cover</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen.png"><img src="docs/screenshots/max-screen.png" alt="The Lighting section of an F75 Max with the Screen cover card under the lighting controls: the cover that is playing, shown as the keyboard's screen will show it" width="260"></a><br><sub>F75 Max (experimental): Screen cover</sub></td>
 </tr>
 </table>
 

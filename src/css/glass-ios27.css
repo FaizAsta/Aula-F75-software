@@ -38,6 +38,12 @@
   html.glass .set-page.ag-turn:not([hidden]) {
     animation: agPage var(--ag-t-smooth) var(--ag-spring-smooth) backwards;
   }
+  /* A Settings page whose turn is over (js/glass-ios27.js swaps .ag-turn for .ag-turned when agPage ends) has no animation. Without
+     this rule it would fall back to the entrance of the Settings boxes (glass.css: html.glass .settings > *, glassRise) the moment
+     .ag-turn went, and that one starts from 14 px lower: the page jumped down and rose again right after it had settled. */
+  html.glass .set-page.ag-turned:not([hidden]) {
+    animation: none;
+  }
 
   /* ------------------------------------------------------------------------------ 3. dialogs grow out of their button
      The Software Update dialog. Both ways are transitions on the hidden attribute (display is switched with

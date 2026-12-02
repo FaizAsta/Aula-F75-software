@@ -62,6 +62,7 @@
     glassType: draftState.glassType,
     bg: A().previewBg(),
     bgOpacity: 0.5, // the same picture and strength as the two screenshots
+    lang: window.AulaI18n ? window.AulaI18n.lang : 'en', // the little live pictures speak the chosen language too
   });
 
   function fit(entry) {

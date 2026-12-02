@@ -1401,7 +1401,10 @@
   let histDay = 0; // 0 is today, 6 is six days ago
   let chartSig = '';
   let daysSig = 0;
-  const monthOf = (d) => d.toLocaleDateString([], { month: 'short' });
+  // Dates and times follow the chosen language (js/i18n.js); in English they keep following the computer's own format.
+  const LOC = () => (window.AulaI18n ? window.AulaI18n.locale : []);
+  const TR = (x) => (window.AulaI18n ? window.AulaI18n.t(x) : x);
+  const monthOf = (d) => d.toLocaleDateString(LOC(), { month: 'short' });
 
   function renderChart() {
     const now = Date.now();
@@ -1428,7 +1431,7 @@
         const d = new Date(B.dayStart(now, back));
         box.append(el('button', {
           class: 'day', type: 'button', 'data-back': back, text: String(d.getDate()),
-          title: d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }),
+          title: d.toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' }),
           onclick: () => { histDay = back; chartSig = ''; renderChart(); },
         }));
       }
@@ -1443,7 +1446,7 @@
     const box = $('#chart');
     const start = B.dayStart(now, histDay);
     const d = new Date(start);
-    $('#dayTitle').textContent = `${d.getDate()} ${monthOf(d)} ${histDay === 0 ? 'Today' : histDay === 1 ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'long' })}`;
+    $('#dayTitle').textContent = `${d.getDate()} ${monthOf(d)} ${histDay === 0 ? TR('Today') : histDay === 1 ? TR('Yesterday') : d.toLocaleDateString(LOC(), { weekday: 'long' })}`;
     const today = histDay === 0;
     $('#lgEst').hidden = !today;
     box.textContent = '';
@@ -1486,7 +1489,7 @@
       if (!b) return;
       const top = Math.min(y(b.p), y(0) - 3);
       const r = svg('rect', { class: b.c ? 'bar chg' : 'bar', x: m.l + h * slot + (slot - bw) / 2, y: top, width: bw, height: y(0) - top, rx: bw / 2 });
-      const hour = new Date(start + h * B.HOUR).toLocaleTimeString([], { hour: 'numeric' });
+      const hour = new Date(start + h * B.HOUR).toLocaleTimeString(LOC(), { hour: 'numeric' });
       r.append(svg('title', {}, `${hour}: ${b.p}%${b.c ? ', charging' : ''}`));
       s.append(r);
     });
@@ -1536,7 +1539,7 @@
       s.append(svg('line', { class: 'sline', x1: x(now), y1: y(p), x2: W_ - m.r, y2: y(chg ? 100 : 0) }));
       s.append(svg('text', { class: 'axis hi', x: W_ - m.r, y: H_ - 6, 'text-anchor': 'end' }, `${B.duration(rem)} ${chg ? 'until full' : 'left'}`));
     }
-    s.append(svg('text', { class: 'axis', x: m.l, y: H_ - 6 }, new Date(t0).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })));
+    s.append(svg('text', { class: 'axis', x: m.l, y: H_ - 6 }, new Date(t0).toLocaleString(LOC(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })));
     $('#sinceLegend').lastElementChild.hidden = !rem;
     box.append(s);
   }
@@ -3081,6 +3084,18 @@
     await firstConnect;
     refreshIfaces();
     if (MXU) MXU.watch();
+  }
+
+  // A language change redraws what the app composes itself (the battery chart's dates and hours); everything else is translated in place.
+  if (window.AulaI18n) {
+    window.AulaI18n.onChange(() => {
+      chartSig = '';
+      try {
+        renderBattery();
+      } catch (_) {
+        /* the battery page is not drawn yet */
+      }
+    });
   }
 
   window.aulaApp = { session, view, prefs, setTab, setDemo, startDemo, ownModel, modelFor, toast, keys: KUI, max: MXU, styleOwed, styleStart, chooseStyle, styleOptions, previewBg, theme: () => (T ? T.resolved() : 'dark') };

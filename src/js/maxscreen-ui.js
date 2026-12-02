@@ -1,5 +1,5 @@
 /*
- * The F75 Max's "Screen cover" card (Keyboard section). One switch turns the whole thing on or off:
+ * The F75 Max's "Screen cover" card (Lighting section, under the lighting controls). One switch turns the whole thing on or off:
  *   - Off (the default): nothing is read from the computer, nothing is sent to the keyboard, its screen is left alone.
  *   - On: it reads what the computer is playing, shows the cover exactly as it will look on the keyboard's 128 x 128 screen, and
  *     sends it by itself when the cover changes (plus a "Send now" button for when waiting is not wanted).
@@ -12,7 +12,7 @@
  *     spins. The loop is 16 times the data of a still, so a vinyl upload keeps the keyboard on its progress bar for much longer and
  *     the automatic mode leaves more time between uploads.
  *
- * Below the cover there is a second part, "Custom GIF", that does not depend on the switch or on what is playing: choose (or drop)
+ * There is a second card, "Custom GIF" (Lighting section, under the effects), that does not depend on the switch or on what is playing: choose (or drop)
  * a GIF file and it is shown exactly as the screen will play it, then sent with a button. It goes as a loop like the vinyl one (see
  * planGifFrames in maxscreen.js: a long GIF is thinned out over time to GIF_MAX_FRAMES, keeping its speed). The browser's own
  * ImageDecoder reads the file, so nothing is added to the app. A GIF and the covers cannot both be on the screen, so sending a GIF
@@ -20,9 +20,9 @@
  * (the keyboard keeps what it was sent); only the Fill/Fit choice is.
  *
  * The picture reaches the keyboard through MaxSession.uploadScreen (max.js). Every upload rewrites the screen's flash and makes the
- * keyboard show its own progress bar for a couple of seconds, so the automatic mode is deliberately slow: see CoverGate in
- * maxscreen.js (the cover must stay for 5 seconds, uploads are at least 5 seconds apart, and a picture already on the screen is not
- * sent again).
+ * keyboard show its own progress bar for a couple of seconds. The automatic mode sends a new cover as soon as it is ready, so skipping
+ * through songs shows each cover: see CoverGate in maxscreen.js (no wait before a cover is sent, one upload at a time with the newest
+ * cover going next, a longer wait only after a FAILED upload, and a picture already on the screen is not sent again).
  */
 (function () {
   'use strict';
@@ -31,10 +31,10 @@
   if (!MS) return;
 
   const STORE_KEY = 'aula.max.screen.v1';
-  const SETTLE_MS = 5000; // a cover must have been the current one this long before it is sent
-  const MIN_GAP_MS = 5000; // least time between two uploads
+  const SETTLE_MS = 0; // a cover is sent as soon as it is ready (no wait to see whether the song stays)
+  const MIN_GAP_MS = 0; // no pause between uploads: they go one at a time, and the newest cover goes next
   const FAIL_GAP_MS = 60000; // after an upload that failed, wait longer before trying again
-  const VINYL_MIN_GAP_MS = 15000; // a vinyl upload is 16 pictures long, so uploads are further apart in that style
+  const VINYL_MIN_GAP_MS = 0; // same for the vinyl style (its upload is longer, so a newer cover simply waits for it to finish)
   const STYLES = [
     { id: 'square', label: 'Square' },
     { id: 'vinyl', label: 'Vinyl disc' },
@@ -436,7 +436,6 @@
     if (window.AulaDragSeg) window.AulaDragSeg.attach(gifFitSeg, { pick: (i) => setGifFit(GIF_FITS[i].id) });
     const gifBody = el('div', { class: 'field', id: 'mxGifBody' },
       el('div', { class: 'field-head' }, el('h3', { text: 'Custom GIF' }), el('span', { class: 'exp-badge', text: 'Experimental' })),
-      el('p', { class: 'hint', text: `Choose a GIF (or drop one here) and the keyboard’s screen plays it by itself, over and over. It is sent as a loop of up to ${MS.GIF_MAX_FRAMES} pictures (a longer GIF is thinned out, keeping its speed), which is a long upload: the keyboard shows its progress bar the whole time. Sending a GIF turns off “Show the cover of what’s playing”, or the next song’s cover would replace it. This app does not keep the GIF; the keyboard does.` }),
       el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: 'Picture' }), gifFitSeg),
       el('p', { class: 'hint', text: 'Fill crops the GIF to fill the square screen; Fit shows all of it with black bars.' }),
       el('div', { class: 'mx-cover-row' }, gifPreview, el('div', { class: 'mx-cover-text' }, gifNameLine, gifInfoLine, gifNoteLine)),
@@ -452,19 +451,18 @@
       loadGif(f);
     });
 
-    const node = el('div', { class: 'group', id: 'mxCoverCard' },
+    // Two cards that share one state: "Screen cover" (what is playing) and "Custom GIF". They are separate boxes so the page that holds
+    // them can put each where it belongs: the Lighting page puts the cover under the lighting controls and the GIF under the effects.
+    const coverNode = el('div', { class: 'group', id: 'mxCoverCard' },
       el('div', { class: 'field' },
         el('div', { class: 'field-head' }, el('h3', { text: 'Screen cover' }), el('span', { class: 'exp-badge', text: 'Experimental' })),
         el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: 'Show the cover of what’s playing' }), onBtn),
         hint),
-      body,
-      gifBody);
-
-    const HINT_OFF = 'Off: the keyboard’s screen works as it normally does. Nothing is read from this computer and nothing is sent to the keyboard.';
-    const HINT_ON = 'On: when a song’s cover changes it is sent to the keyboard’s screen. Every upload rewrites the screen’s memory and the keyboard shows its own progress bar for a couple of seconds, so this waits until a song has been playing for about 5 seconds, never sends two covers less than 5 seconds apart, and skips a cover that is already on the screen. Needs the USB-C cable and Windows. Close AULA’s own software first. Turning this off stops sending; the last cover stays on the keyboard.';
+      body);
+    const gifNode = el('div', { class: 'group', id: 'mxGifCard' }, gifBody);
 
     const HINT_SQUARE = 'The cover as one still picture. Quick to send.';
-    const HINT_VINYL = `The cover is cut into a record that turns by itself on the keyboard, once every ${((MS.VINYL_FRAMES * MS.VINYL_MS) / 1000).toFixed(1)} s. The keyboard plays the turn from its own memory, so nothing is sent while it spins. But the upload is ${MS.VINYL_FRAMES} pictures instead of one: the keyboard shows its progress bar for much longer (roughly ${Math.round(MS.estimateSeconds(MS.VINYL_FRAMES) / 5) * 5} seconds, an estimate; nobody has timed it on a real screen yet), and covers are sent at least ${VINYL_MIN_GAP_MS / 1000} seconds apart.`;
+    const HINT_VINYL = `The cover is cut into a record that turns by itself on the keyboard, once every ${((MS.VINYL_FRAMES * MS.VINYL_MS) / 1000).toFixed(1)} s. The keyboard plays the turn from its own memory, so nothing is sent while it spins. But the upload is ${MS.VINYL_FRAMES} pictures instead of one: the keyboard shows its progress bar for much longer (roughly ${Math.round(MS.estimateSeconds(MS.VINYL_FRAMES) / 5) * 5} seconds, an estimate; nobody has timed it on a real screen yet), and a newer cover waits until the upload that is running is done.`;
 
     // ---- drawing
     function drawPreview() {
@@ -545,7 +543,7 @@
       onBtn.setAttribute('aria-checked', state.on ? 'true' : 'false');
       onBtn.disabled = !canShow() && !state.on; // where nothing can be read, it cannot be turned on
       body.hidden = !state.on;
-      hint.textContent = !canShow() && !state.on ? 'Reading what is playing works on Windows only.' : state.on ? HINT_ON : HINT_OFF;
+      hint.textContent = !canShow() && !state.on ? 'Reading what is playing works on Windows only.' : ''; // no description: the line is only there to say why the switch is off-limits (an empty one takes no room)
       const idx = Math.max(0, STYLES.findIndex((o) => o.id === state.style));
       for (const b of styleSeg.children) b.setAttribute('aria-checked', b.dataset.coverStyle === state.style ? 'true' : 'false');
       styleSeg.style.setProperty('--i', idx);
@@ -620,6 +618,7 @@
       }
       state.converting = false;
       render();
+      tick(); // no waiting for the next second: a ready cover goes out now
     }
 
     // ---- sending
@@ -644,6 +643,7 @@
         toast(r.error, 'bad', 8000);
       }
       render();
+      tick(); // a newer cover may have arrived while this one was uploading: it goes next (after a failure the long wait holds it back)
     }
 
     function tick() {
@@ -823,7 +823,9 @@
     ];
     render();
     return {
-      node,
+      node: coverNode, // the "Screen cover" card
+      coverNode,
+      gifNode, // the "Custom GIF" card
       start,
       stop() {
         stop();

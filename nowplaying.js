@@ -16,7 +16,7 @@
 
 const { spawn: nodeSpawn } = require('node:child_process');
 
-const POLL_MS = 1500;
+const POLL_MS = 500;
 
 // Written as lines joined by "\n" (not a template string) because PowerShell's own escape character is the backtick.
 const SCRIPT = [
@@ -90,7 +90,7 @@ const SCRIPT = [
   '        } elseif ($state -ne $lastState) {',
   '          $lastState = $state; $line = @{ key = $key; state = $state }',
   '        }',
-  '        if (-not $coverDone -and $tries -lt 30) {',
+  '        if (-not $coverDone -and $tries -lt 90) {',
   '          $tries++',
   '          $b64 = Thumb $p',
   "          if ($b64) { $coverDone = $true; if ($line -eq $null) { $line = @{ key = $key } }; $line.cover = $b64; $line.why = '' }",

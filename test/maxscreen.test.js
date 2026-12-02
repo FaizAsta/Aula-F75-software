@@ -497,7 +497,7 @@ test('now playing: a line of the reader is parsed, anything else is not', () => 
 test('now playing: the script is one PowerShell program that only writes on a change and keeps its backticks', () => {
   assert.match(NP.SCRIPT, /GlobalSystemMediaTransportControlsSessionManager/);
   assert.match(NP.SCRIPT, /IAsyncOperation`1/);
-  assert.match(NP.SCRIPT, /Start-Sleep -Milliseconds 1500/);
+  assert.match(NP.SCRIPT, /Start-Sleep -Milliseconds 500/);
   assert.match(NP.SCRIPT, /ConvertTo-Json -Compress/);
   assert.ok(!/\r/.test(NP.SCRIPT));
 });
@@ -546,7 +546,7 @@ test('now playing: when a cover cannot be read, the page is told why, and told a
   f.emit('{"key":"k","cover":"QUJD","why":""}\n');
   assert.deepEqual(seen.map((i) => [i.cover, i.coverWhy]), [[null, 'none'], [null, 'stream: boom | reader: bang'], ['QUJD', '']]);
   assert.match(NP.SCRIPT, /DataReader/, 'a second way of reading the bytes when the first fails');
-  assert.match(NP.SCRIPT, /\$tries -lt 30/, 'the cover is looked for for about 45 s: players add it late');
+  assert.match(NP.SCRIPT, /\$tries -lt 90/, 'the cover is looked for for about 45 s: players add it late');
 });
 
 test('now playing: stop ends the reader, a reader that dies is restarted a few times, other systems get nothing', () => {
@@ -568,4 +568,69 @@ test('now playing: stop ends the reader, a reader that dies is restarted a few t
   assert.equal(other.start(), false);
   assert.equal(g.calls.length, 0, 'nothing is spawned off Windows');
   assert.equal(other.supported, false);
+});
+
+// ------------------------------------------------------------------ where the cards are
+
+test('both screen cards are on the Lighting page, each under the column it belongs to; the Keyboard page has none', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const ui = read('src/js/max-ui.js');
+  const card = read('src/js/maxscreen-ui.js');
+  const css = read('src/css/max.css');
+
+  // the card file hands out the two cards separately
+  assert.match(card, /const coverNode = el\('div', \{ class: 'group', id: 'mxCoverCard' \}/);
+  assert.match(card, /const gifNode = el\('div', \{ class: 'group', id: 'mxGifCard' \}, gifBody\)/);
+  const coverSrc = card.slice(card.indexOf('const coverNode ='), card.indexOf('const gifNode ='));
+  assert.ok(coverSrc.length > 0 && !coverSrc.includes('gifBody'), 'the GIF part is no longer inside the cover card');
+
+  // only the F75 Max has the cards, and they are made before the Lighting page is built
+  assert.match(ui, /screenCard = FAM\.id === 'max' && window\.AulaMaxScreenUI \? window\.AulaMaxScreenUI\.create\(/, 'only the F75 Max has the cards');
+  assert.ok(ui.indexOf('screenCard = FAM.id') < ui.indexOf("const lighting = el('div', { id: 'mxLighting' }"), 'the cards are made before the Lighting page is built');
+
+  // Lighting: left column = effects, then the Custom GIF card; right column = controls, then the Screen cover card
+  assert.match(ui, /el\('div', \{ class: 'mx-col' \}, effectsBlock, screenCard\.gifNode\)/);
+  assert.match(ui, /el\('div', \{ class: 'mx-col' \}, controlsGroup, screenCard\.coverNode\)/);
+  assert.match(ui, /: el\('div', \{ class: 'split' \}, effectsBlock, controlsGroup\)\);/, 'every other keyboard keeps the two plain columns');
+
+  // Keyboard: no screen card any more
+  const kb = ui.slice(ui.indexOf('function buildSettingsPage()'), ui.indexOf('function buildInfoPage()'));
+  assert.doesNotMatch(kb, /screenCard/, 'the Keyboard page holds no screen card');
+  assert.doesNotMatch(ui, /screenCard\.node/, 'nothing uses the old single card');
+
+  // the columns stack their own cards on a wide window; on a narrow one the cards follow effects, controls, cover, GIF
+  assert.match(css, /\.mx-col \{ display: flex; flex-direction: column; gap: 22px; min-width: 0; \}/);
+  assert.match(css, /@media \(max-width: 880px\) \{\s*\.mx-col \{ display: contents; \}/);
+  assert.match(css, /\.mx-col:nth-child\(2\) > :nth-child\(2\) \{ order: 3; \}/);
+  assert.match(css, /\.mx-col:nth-child\(1\) > :nth-child\(2\) \{ order: 4; \}/);
+  assert.match(css, /#mxCoverCard \.exp-badge, #mxGifCard \.exp-badge/, 'the Custom GIF card keeps its Experimental pill style');
+});
+
+// ------------------------------------------------------------------ a cover goes out as soon as it is ready
+
+test('covers are sent at once: no wait before a cover is sent, none between uploads, a long wait only after a failure', () => {
+  const ui = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'js', 'maxscreen-ui.js'), 'utf8');
+  assert.match(ui, /const SETTLE_MS = 0;/);
+  assert.match(ui, /const MIN_GAP_MS = 0;/);
+  assert.match(ui, /const VINYL_MIN_GAP_MS = 0;/);
+  assert.match(ui, /const FAIL_GAP_MS = 60000;/, 'a keyboard that refuses is still not retried every second');
+  // the gate with those numbers: skipping songs, every cover is due the moment it is ready, one upload after the other
+  const g = new S.CoverGate({ settleMs: 0, minGapMs: 0, failGapMs: 60000 });
+  g.offer('a', 1000);
+  assert.equal(g.due(1000), 'a', 'due the moment it is offered');
+  g.offer('b', 1200); // skipped before it was sent
+  assert.equal(g.due(1200), 'b', 'the newest cover is the one that goes');
+  g.tried(3200, true, 'b'); // the upload took 2 s
+  g.offer('c', 3300);
+  assert.equal(g.due(3300), 'c', 'the next one goes right after the upload, no pause');
+  g.tried(5300, false, 'c');
+  assert.equal(g.due(6000), null, 'after a failed upload it still waits the long gap');
+});
+
+test('covers are sent at once: the page sends when a cover is ready and again when an upload ends, not on the next second', () => {
+  const ui = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'js', 'maxscreen-ui.js'), 'utf8');
+  assert.match(ui, /gate\.offer\(f\.print, Date\.now\(\)\);[\s\S]*?state\.converting = false;\s*render\(\);\s*tick\(\);/, 'a ready cover is sent without waiting for the one-second timer');
+  assert.match(ui, /toast\(r\.error, 'bad', 8000\);\s*\}\s*render\(\);\s*tick\(\);/, 'when an upload ends the newest cover goes next');
 });

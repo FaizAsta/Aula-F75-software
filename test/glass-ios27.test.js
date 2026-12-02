@@ -92,6 +92,27 @@ test('page change: tab pages and turned-to Settings pages use the spring; Settin
   assert.doesNotMatch(css, /html\.glass \.set-page:not\(\[hidden\]\)/, 'a Settings page must not move again when its tab arrives');
 });
 
+test('page change: a Settings page that finished its turn keeps no animation, so glassRise cannot start and shove it 14 px down', () => {
+  // the Settings pages are `.settings > *`, which glass.css gives the rise of the boxes (glassRise, from 14 px lower). While a
+  // page is turned to, .ag-turn outranks it; the moment .ag-turn went, glassRise took over and the page jumped.
+  assert.match(read('css', 'glass.css'), /html\.glass \.settings > \*[^{]*\{[^}]*animation-name:\s*glassRise/);
+  assert.match(css, /html\.glass \.set-page\.ag-turned:not\(\[hidden\]\)\s*\{\s*animation:\s*none;?\s*\}/);
+  const block = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'));
+  assert.ok(block.includes('.set-page.ag-turned'), 'inside no-preference, like the turn itself');
+});
+
+test('page change: the script swaps .ag-turn for .ag-turned when the turn ends, and only clears it while the page is not shown', () => {
+  // end of the page's own turn: one step from .ag-turn to .ag-turned (never a moment with neither)
+  assert.match(js, /e\.animationName !== 'agPage'/, 'only the page\'s own turn counts, not the rise of its tab');
+  assert.match(js, /classList\.remove\('ag-turn'\);\s*if \(e\.type === 'animationend'\) page\.classList\.add\('ag-turned'\)/);
+  // a turn that was cut short is not "turned": the page keeps the entrance of its tab
+  assert.doesNotMatch(js, /animationcancel[^\n]*ag-turned/);
+  // .ag-turned goes with a hidden page, a hidden tab and the script being switched off, never off a page that is shown
+  assert.match(js, /if \(p\.hidden\) p\.classList\.remove\('ag-turn', 'ag-turned'\)/);
+  assert.match(js, /if \(!tabPanel\.hidden\) return;/);
+  assert.match(js, /p\.classList\.remove\('ag-turn', 'ag-turned'\);\s*p\.style\.removeProperty\('--dx'\)/);
+});
+
 test('the springs are the ones glass-motion.css defines', () => {
   const gm = read('css', 'glass-motion.css');
   for (const name of ['bouncy', 'smooth']) {

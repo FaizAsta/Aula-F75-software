@@ -555,13 +555,12 @@ const SHOTS = {
     await page.ctx.close();
   },
 
-  // The F75 Max's Keyboard section with the Screen cover card: a simulated Max on its cable, and a cover that is "playing".
+  // The F75 Max's Lighting section with the Screen cover card (right column, under the lighting controls): a simulated Max on its cable,
+  // and a cover that is "playing".
   async maxScreen() {
     const page = await open('maxscreen');
     await enter(page, /F75 Max/i);
     await wait(800);
-    await page.click('#tab-keys');
-    await wait(500);
     await page.click('#mxCoverOn'); // the feature is off until it is turned on
     await wait(400);
     await page.evaluate(() => {
@@ -582,8 +581,8 @@ const SHOTS = {
     });
     await wait(900);
     await page.evaluate(() => {
-      const box = document.getElementById('maxRoot');
-      if (box) box.scrollTop = box.scrollHeight;
+      const card = document.getElementById('mxCoverCard');
+      if (card) card.scrollIntoView({ block: 'start' }); // the card in view, from its title down
     });
     await wait(400);
     await snap(page, 'max-screen');

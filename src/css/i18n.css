@@ -1,0 +1,54 @@
+/* ==========================================================================
+   Languages (js/i18n.js). Russian is left-to-right and needs nothing here beyond a font that has Cyrillic (the system one does).
+   Arabic switches the page to right-to-left (<html dir="rtl">): text, rows and cards flow from the right.
+   What must not mirror stays left-to-right below: the window buttons and tab bars (their moving highlights are placed from the
+   left), the keyboard picture and every key grid (a keyboard is laid out the same way in every language), sliders and
+   colour fields, and the Latin-only text (key names, hex codes, numbers).
+   ========================================================================== */
+
+html[lang="ar"] body,
+html[lang="ar"] button,
+html[lang="ar"] input,
+html[lang="ar"] select {
+  font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", "Noto Naskh Arabic", system-ui, sans-serif;
+}
+
+/* Left-to-right on purpose */
+html[dir="rtl"] :is(
+  .top,
+  .tabs,
+  .seg,
+  input[type="range"],
+  .range,
+  .range-ends,
+  .win-btns,
+  .winctl,
+  .stage,
+  .kb,
+  .board,
+  .keyboard,
+  .keys-grid,
+  .pk-grid,
+  .mono,
+  .hex,
+  .swatches,
+  .days,
+  .battery-chart,
+  svg
+) {
+  direction: ltr;
+}
+
+/* Text inside those left-to-right boxes still reads in the language's own direction */
+html[dir="rtl"] :is(.seg-btn, .tab-btn, .conn, .pill-btn, .range-ends span) {
+  unicode-bidi: plaintext;
+}
+
+/* Hex codes, versions and numbers keep their left-to-right order inside right-to-left text */
+html[dir="rtl"] :is(input[type="text"], input[type="number"], .num, .hex, #verText) {
+  direction: ltr;
+  text-align: left;
+}
+
+/* The language menu lists each language in its own direction */
+html[dir="rtl"] #langSel { text-align: start; }

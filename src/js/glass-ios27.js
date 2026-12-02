@@ -3,6 +3,9 @@
 //
 //   pages    The four pages of Settings turn like the tab pages: the page you go to slides in from its own side, judged by its
 //            place among the pages (.ag-turn, and --dx, +22 px forward and -22 px back, the same number app.js gives the tabs).
+//            When the turn is over the page is marked .ag-turned (no animation of its own) until it is hidden again: a page that
+//            just dropped .ag-turn would fall back to the entrance of the Settings boxes (glass.css, glassRise), which starts
+//            with a 14 px shove down and made the whole page, glass and all, jump right after it had settled.
 //   dialog   The Software Update dialog grows out of the button that opened it: the script finds that button's centre inside the
 //            card (--ag-ox / --ag-oy) and the stylesheet scales the card from there, and back into it when it closes.
 //
@@ -51,17 +54,30 @@
     if (pages.length < 2) return () => {};
     const shown = () => pages.findIndex((p) => !p.hidden);
     let cur = shown();
-    // The turn is over (or was cut short because the whole tab went away): the page stops being "turned to", so it does
-    // not move a second time when its tab comes back.
+    // The turn is over. A page that finished its turn goes from .ag-turn to .ag-turned in one step, so it never has a moment
+    // with no animation rule of the glass motion layer: without the swap the page would pick up the entrance of the Settings
+    // boxes (.settings > *, glassRise) and start it from 14 px lower, a jump right after the page has settled. A turn that was
+    // cut short (the whole tab went away: animationcancel) only drops .ag-turn: the page is not shown, so nothing can start,
+    // and it keeps the entrance of its tab when it comes back instead of turning a second time.
     const over = (e) => {
-      if (e.target === e.currentTarget) e.currentTarget.classList.remove('ag-turn');
+      if (e.target !== e.currentTarget || e.animationName !== 'agPage') return; // the page's own turn, not the rise of its tab
+      const page = e.currentTarget;
+      page.classList.remove('ag-turn');
+      if (e.type === 'animationend') page.classList.add('ag-turned');
+    };
+    // .ag-turned only ever goes while the page is not on screen (hidden itself, or inside a hidden tab): taking it off a page
+    // that is shown would start glassRise on it. Nothing starts on a page that is not rendered.
+    const settle = () => {
+      for (const p of pages) if (p.hidden) p.classList.remove('ag-turn', 'ag-turned');
     };
     const mo = new MutationObserver(() => {
+      settle();
       const next = shown();
       const dir = turnDir(cur, next);
       cur = next;
       if (!dir) return;
       const page = pages[next];
+      page.classList.remove('ag-turned');
       page.style.setProperty('--dx', `${dir * 22}px`);
       page.classList.add('ag-turn');
     });
@@ -70,12 +86,21 @@
       p.addEventListener('animationcancel', over);
       mo.observe(p, { attributes: true, attributeFilter: ['hidden'] });
     }
+    // Leaving the Settings tab: the pages are not rendered any more, so the mark can go, and the page arrives with its tab (the
+    // tab's own slide and the rise of the boxes) the next time, as it always did.
+    const tabPanel = pages[0].closest('.panel');
+    const tabMo = new MutationObserver(() => {
+      if (!tabPanel.hidden) return;
+      for (const p of pages) p.classList.remove('ag-turn', 'ag-turned');
+    });
+    if (tabPanel) tabMo.observe(tabPanel, { attributes: true, attributeFilter: ['hidden'] });
     return () => {
       mo.disconnect();
+      tabMo.disconnect();
       for (const p of pages) {
         p.removeEventListener('animationend', over);
         p.removeEventListener('animationcancel', over);
-        p.classList.remove('ag-turn');
+        p.classList.remove('ag-turn', 'ag-turned');
         p.style.removeProperty('--dx');
       }
     };

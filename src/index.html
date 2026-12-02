@@ -24,8 +24,12 @@
   <link rel="stylesheet" href="css/glass-motion.css">
   <link rel="stylesheet" href="css/glass-ios27.css">
   <link rel="stylesheet" href="css/glide.css">
+  <link rel="stylesheet" href="css/i18n.css">
   <link rel="icon" href="../assets/icon.png">
   <script src="js/boot.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/i18n-ru.js"></script>
+  <script src="js/i18n-ar.js"></script>
   <script src="js/theme.js"></script>
   <script src="js/frost.js"></script>
   <script src="js/glass-gpu.js"></script>
@@ -437,6 +441,16 @@
           <!-- Page 2: the app itself -->
           <div class="set-page" id="setpage-app" role="tabpanel" aria-labelledby="setnav-app" hidden>
 
+          <section class="set" id="cardLang">
+            <h2>Language</h2>
+            <div class="group">
+              <div class="srow">
+                <div class="srow-text"><b>Language</b><p class="hint">The language of the whole app. Arabic is shown right to left.</p></div>
+                <div class="srow-ctl"><select class="select" id="langSel" aria-label="Language"></select></div>
+              </div>
+            </div>
+          </section>
+
           <section class="set" id="cardApp" hidden>
             <h2>App</h2>
             <div class="group">
@@ -708,7 +722,7 @@
       <h1 class="hs-title hm-in" style="--d:220">AULA <span>CONTROL</span></h1>
       <p class="hs-sub hm-in" style="--d:340">Lighting, battery and per-key RGB for your keyboard.</p>
       <div class="hm-in" style="--d:480">
-        <button class="start-btn" id="hmStart" type="button" data-lock>Start
+        <button class="start-btn" id="hmStart" type="button" data-lock data-i18n-ctx="splash">Start
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </button>
       </div>
@@ -865,6 +879,7 @@
 <script src="js/stylepick.js"></script>
 <script src="js/stylepick-ui.js"></script>
 <script src="js/app.js"></script>
+<script src="js/i18n-ui.js"></script>
 <script src="js/devpic.js"></script>
 <script src="js/glide.js"></script>
 <script src="js/home.js"></script>
