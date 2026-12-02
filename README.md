@@ -133,12 +133,6 @@ In the app, press **Support** (on the start screen and in the top bar) for the D
 > up to date from the maintainer's own local files, and changes made without asking would get in the way of that.
 > Thank you for understanding!
 
-## Languages
-
-Aula Control speaks **English, Russian (Русский) and Arabic (العربية)**. Pick one in **Settings > App > Language**; the whole app changes at once and the choice is remembered. Arabic is shown right to left, while the keyboard picture, sliders and tab bars keep their usual direction. Dates and times follow the chosen language.
-
-The app is written in English and translates what is on screen, so anything without a translation simply stays English. The words live in `src/js/i18n-ru.js` and `src/js/i18n-ar.js` (`'English text': 'Translation'`, with `{#n}` for a number and `{name}` for any text). To add a language, add it to `LANGS` in `src/js/i18n.js`, add `src/js/i18n-<code>.js`, and load it in `src/index.html`. Low-level connection and protocol diagnostics (the connection log and the compatibility report) stay in English so they are easy to share when asking for help.
-
 ## Features
 
 **By keyboard model**
