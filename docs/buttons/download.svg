@@ -1,19 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="180" height="48" viewBox="0 0 180 48" role="img" aria-label="Download">
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60" viewBox="0 0 200 60" role="img" aria-label="Get the app">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#2f7bff"/>
-      <stop offset="1" stop-color="#6a3cff"/>
+      <stop offset="1" stop-color="#8a3cff"/>
     </linearGradient>
-    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".30"/>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".38"/>
       <stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </linearGradient>
+    <filter id="blur" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+    <clipPath id="clip"><rect x="8" y="7" width="184" height="46" rx="23"/></clipPath>
   </defs>
-  <rect x="1" y="1" width="178" height="46" rx="23" fill="url(#g)"/>
-  <path d="M24 1H156A23 23 0 0 1 179 24H1A23 23 0 0 1 24 1Z" fill="url(#s)"/>
-  <rect x="1.5" y="1.5" width="177" height="45" rx="22.5" fill="none" stroke="#fff" stroke-opacity=".28"/>
-  <g transform="translate(22 12)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/>
+  <rect x="16" y="10" width="168" height="42" rx="21" fill="url(#bg)" opacity=".65" filter="url(#blur)"/>
+  <rect x="8" y="7" width="184" height="46" rx="23" fill="url(#bg)"/>
+  <g clip-path="url(#clip)">
+    <rect x="8" y="7" width="184" height="23" fill="url(#gloss)"/>
+    <rect x="-70" y="0" width="34" height="60" fill="#fff" opacity=".3" transform="skewX(-20)">
+      <animate attributeName="x" values="-70;260;260" keyTimes="0;.45;1" dur="4s" repeatCount="indefinite"/>
+    </rect>
   </g>
-  <text x="56" y="30" fill="#fff" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" letter-spacing=".3">Download</text>
+  <rect x="8.75" y="7.75" width="182.5" height="44.5" rx="22.25" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="1.5"/>
+  <circle cx="38" cy="30" r="15" fill="#fff" fill-opacity=".2"/>
+  <g transform="translate(26 18)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 4v12m0 0l-5-5m5 5l5-5M5 20h14"/>
+  </g>
+  <text x="64" y="27" fill="#fff" font-family="system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Get the app</text>
+  <text x="64" y="41" fill="#fff" fill-opacity=".8" font-family="system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="10.5">Free &#183; Windows &#183; Linux</text>
 </svg>
