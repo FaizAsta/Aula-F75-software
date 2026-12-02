@@ -43,15 +43,13 @@
 **An unofficial Windows and Linux app for AULA F75 keyboards.**<br>
 Battery, lighting effects, per-key RGB and a live preview.
 
-<a href="https://github.com/FaizAsta/Aula-F75-software/releases"><img src="docs/buttons/download.svg" height="48" alt="Download"></a>
-<a href="https://faizasta.github.io/Aula-F75-software/"><img src="docs/buttons/website.svg" height="48" alt="Website"></a>
-<a href="https://discord.gg/BdeQygyRwN"><img src="docs/buttons/discord.svg" height="48" alt="Discord"></a>
+[![Website](https://img.shields.io/badge/WEBSITE-OPEN-0053f1?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=14161f)](https://faizasta.github.io/Aula-F75-software/)
+[![Version](https://img.shields.io/github/v/release/FaizAsta/Aula-F75-software?style=for-the-badge&label=VERSION&logo=github&logoColor=white&labelColor=14161f&color=0053f1)](../../releases)
+[![Downloads](https://img.shields.io/github/downloads/FaizAsta/Aula-F75-software/total?style=for-the-badge&label=DOWNLOADS&logo=github&logoColor=white&labelColor=14161f&color=22c55e)](../../releases)
+[![Platform](https://img.shields.io/badge/PLATFORM-WINDOWS%20%7C%20LINUX-0078d4?style=for-the-badge&logo=linux&logoColor=white&labelColor=14161f)](#download)
+[![Discord](https://img.shields.io/badge/DISCORD-JOIN%20THE%20SERVER-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=14161f)](https://discord.gg/BdeQygyRwN)
 
-[![Version](https://img.shields.io/github/v/release/FaizAsta/Aula-F75-software?style=flat-square&label=version&labelColor=12151f&color=2f7bff)](../../releases)
-[![Downloads](https://img.shields.io/github/downloads/FaizAsta/Aula-F75-software/total?style=flat-square&label=downloads&labelColor=12151f&color=22c55e)](../../releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-6a3cff?style=flat-square&labelColor=12151f)](#download)
-
-[Features](#features) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting)
+[**Website**](https://faizasta.github.io/Aula-F75-software/) · [**Download**](../../releases) · [Features](#features) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting) · [Discord](https://discord.gg/BdeQygyRwN)
 
 ![Aula Control, Lighting tab](docs/screenshots/lighting-glass.png)
 
