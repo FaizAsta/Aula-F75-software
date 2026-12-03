@@ -7,10 +7,15 @@
  *
  * The cover can be shown in two styles, switched in the card and remembered too:
  *   - Square (the default): the cover as one still picture.
- *   - Vinyl: the cover is cut into a record (grooves, a sheen, a spindle hole) that turns once every 1.8 s. The turn is a loop of
+ *   - Vinyl: the cover is cut into a record (grooves, a sheen, a spindle hole) that turns by itself. The turn is a loop of
  *     16 pictures that the keyboard plays by itself from its own memory (see VINYL_FRAMES in maxscreen.js), so nothing is sent while it
  *     spins. The loop is 16 times the data of a still, so a vinyl upload keeps the keyboard on its progress bar for much longer and
  *     the automatic mode leaves more time between uploads.
+ *     A "Disc speed" slider (only shown for this style) sets how fast it turns, 25% to 200% of the speed it first had, 50% to start
+ *     with (one turn in 3.6 s; see vinylDelay in maxscreen.js). The speed is the delay of each frame in the loop's header, so a new
+ *     speed is a new upload: the preview follows the slider at once, and the loop is sent again SPEED_SETTLE_MS after the last
+ *     movement (and not while the thumb is still held down), so dragging the slider does not start an upload (a flash write) on
+ *     every step, or while someone holds it still and thinks. The speed is remembered.
  *
  * There is a second card, "Custom GIF" (Lighting section, under the effects), that does not depend on the switch or on what is playing: choose (or drop)
  * a GIF file and it is shown exactly as the screen will play it, then sent with a button. It goes as a loop like the vinyl one (see
@@ -35,6 +40,7 @@
   const MIN_GAP_MS = 0; // no pause between uploads: they go one at a time, and the newest cover goes next
   const FAIL_GAP_MS = 60000; // after an upload that failed, wait longer before trying again
   const VINYL_MIN_GAP_MS = 0; // same for the vinyl style (its upload is longer, so a newer cover simply waits for it to finish)
+  const SPEED_SETTLE_MS = 900; // the disc's new speed is sent this long after the slider last moved (a drag or a run of key presses is one change)
   const STYLES = [
     { id: 'square', label: 'Square' },
     { id: 'vinyl', label: 'Vinyl disc' },
@@ -365,6 +371,7 @@
     const state = {
       on: saved.on === true || (saved.on === undefined && saved.auto === true), // (an earlier build called the switch "auto")
       style: saved.style === 'vinyl' ? 'vinyl' : 'square', // how the cover is shown: a still square, or a record that spins
+      speed: MS.vinylSpeed(saved.speed), // how fast the record turns, in % of the speed it first had (the slider; half of it to start with)
       gifFit: saved.gifFit === 'fit' ? 'fit' : 'fill', // how a custom GIF is put on the square screen: crop to fill it, or fit whole with bars
       gif: null, // the chosen GIF as the screen will play it: { frames, px, print, sourceFrames, width, height, loopMs } (not remembered)
       gifBusy: false, // a GIF is being read
@@ -385,6 +392,9 @@
     let spinTimer = 0; // steps the preview through the loop while the vinyl style is showing
     let spinIdx = 0;
     let spinFor = ''; // the print of the loop the timer is stepping
+    let spinMs = 0; // how long the timer holds each picture
+    let speedTimer = 0; // set from the slider's last movement until the new speed is put on the loop (see commitSpeed)
+    let speedHeld = false; // the slider's thumb is held (a mouse button or a finger is down on it): the speed is not final until it is let go
     let gifBuf = null; // the bytes of the chosen GIF, kept so Fill / Fit can redraw it
     let gifName = '';
     let gifSeq = 0;
@@ -394,7 +404,7 @@
 
     const save = () => {
       try {
-        if (storage) storage.setItem(STORE_KEY, JSON.stringify({ on: state.on, style: state.style, gifFit: state.gifFit, lastPrint: gate.lastPrint }));
+        if (storage) storage.setItem(STORE_KEY, JSON.stringify({ on: state.on, style: state.style, speed: state.speed, gifFit: state.gifFit, lastPrint: gate.lastPrint }));
       } catch (_) {
         /* not remembered */
       }
@@ -412,9 +422,28 @@
     STYLES.forEach((o) => styleSeg.append(el('button', { class: 'seg-btn', role: 'radio', 'aria-checked': 'false', type: 'button', 'data-cover-style': o.id, text: o.label, onclick: () => setStyle(o.id) })));
     if (window.AulaDragSeg) window.AulaDragSeg.attach(styleSeg, { pick: (i) => setStyle(STYLES[i].id) });
     const styleHint = el('p', { class: 'hint', id: 'mxCoverStyleHint' });
+    // The disc's speed (Vinyl only). A native slider like the other ones, so the Classic and the Liquid glass look both come with it
+    // (the glass lens is added to every input.range). --pf, how far along the track the thumb is, is what Classic fills the track to.
+    const speedRange = el('input', { class: 'range', id: 'mxCoverSpeed', type: 'range', min: MS.VINYL_SPEED_MIN, max: MS.VINYL_SPEED_MAX, step: 1, value: state.speed, 'aria-label': 'Disc speed' });
+    speedRange.addEventListener('input', () => setSpeed(Number(speedRange.value)));
+    speedRange.addEventListener('pointerdown', () => {
+      speedHeld = true;
+    });
+    // Let go anywhere (the pointer can leave the slider while it is held), so these are on the window, and only while the card is on screen (start/stop).
+    const letGoSpeed = () => {
+      if (!speedHeld) return;
+      speedHeld = false;
+      if (speedTimer) armSpeed(); // the count to "still for a moment" starts now
+    };
+    const speedVal = el('span', { class: 'val', id: 'mxCoverSpeedVal' });
+    const speedField = el('div', { class: 'mx-cover-speed', id: 'mxCoverSpeedField' },
+      el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: 'Disc speed' }), speedVal),
+      el('div', { class: 'range-wrap' }, speedRange, el('div', { class: 'range-ends', 'aria-hidden': 'true' }, el('span', { text: 'Slower' }), el('span', { text: 'Faster' }))),
+      el('p', { class: 'hint', text: `A new speed is sent to the keyboard again a moment after you let go. 100% is the speed the disc first had, one turn in ${(MS.VINYL_BASE_TURN_MS / 1000).toFixed(1)} s.` }));
     const body = el('div', { class: 'field', id: 'mxCoverBody' },
       el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: 'Cover style' }), styleSeg),
       styleHint,
+      speedField,
       el('div', { class: 'mx-cover-row' }, preview, el('div', { class: 'mx-cover-text' }, nowLine, noteLine)),
       el('div', { class: 'btn-row' }, sendBtn));
 
@@ -462,7 +491,7 @@
     const gifNode = el('div', { class: 'group', id: 'mxGifCard' }, gifBody);
 
     const HINT_SQUARE = 'The cover as one still picture. Quick to send.';
-    const HINT_VINYL = `The cover is cut into a record that turns by itself on the keyboard, once every ${((MS.VINYL_FRAMES * MS.VINYL_MS) / 1000).toFixed(1)} s. The keyboard plays the turn from its own memory, so nothing is sent while it spins. But the upload is ${MS.VINYL_FRAMES} pictures instead of one: the keyboard shows its progress bar for much longer (roughly ${Math.round(MS.estimateSeconds(MS.VINYL_FRAMES) / 5) * 5} seconds, an estimate; nobody has timed it on a real screen yet), and a newer cover waits until the upload that is running is done.`;
+    const HINT_VINYL = `The cover is cut into a record that turns by itself on the keyboard. The keyboard plays the turn from its own memory, so nothing is sent while it spins. But the upload is ${MS.VINYL_FRAMES} pictures instead of one: the keyboard shows its progress bar for much longer (roughly ${Math.round(MS.estimateSeconds(MS.VINYL_FRAMES) / 5) * 5} seconds, an estimate; nobody has timed it on a real screen yet), and a newer cover waits until the upload that is running is done.`;
 
     // ---- drawing
     function drawPreview() {
@@ -482,22 +511,92 @@
       clearInterval(spinTimer);
       spinTimer = 0;
       spinFor = '';
+      spinMs = 0;
     }
 
-    /** The vinyl style's preview turns, at the keyboard's own pace; a still has nothing to step. Safe to call as often as render does. */
+    /**
+     * The vinyl style's preview turns, at the keyboard's own pace; a still has nothing to step. Safe to call as often as render does.
+     * The pace is the slider's, so the preview follows it while it is dragged (the keyboard gets the new speed a moment later, see
+     * commitSpeed). A new speed on the same loop carries on from the picture it is at, instead of starting the turn again.
+     */
     function syncSpin() {
       const f = state.frame;
       if (!(state.on && alive && f && f.frames && f.frames.length > 1)) return stopSpin();
-      if (spinTimer && spinFor === f.print) return;
-      stopSpin();
+      const ms = MS.vinylDelay(state.speed);
+      if (spinTimer && spinFor === f.print && spinMs === ms) return;
+      const sameLoop = !!spinTimer && spinFor === f.print;
+      clearInterval(spinTimer);
       spinFor = f.print;
-      spinIdx = 0;
+      spinMs = ms;
+      if (!sameLoop) spinIdx = 0;
       spinTimer = setInterval(() => {
         const cur = state.frame;
         if (document.hidden || !cur || !cur.frames || cur.print !== spinFor) return; // nobody is looking, or a newer cover took over
         spinIdx = (spinIdx + 1) % cur.frames.length;
         drawPreview();
-      }, f.frames[0].ms);
+      }, ms);
+    }
+
+    /** The slider's line: the speed in %, and how long one turn takes at it. */
+    function renderSpeed() {
+      const turn = ((MS.VINYL_FRAMES * MS.vinylDelay(state.speed)) / 1000).toFixed(1);
+      speedField.hidden = state.style !== 'vinyl'; // a still square has nothing to turn
+      if (Number(speedRange.value) !== state.speed) speedRange.value = String(state.speed);
+      speedRange.style.setProperty('--pf', (state.speed - MS.VINYL_SPEED_MIN) / (MS.VINYL_SPEED_MAX - MS.VINYL_SPEED_MIN));
+      speedRange.setAttribute('aria-valuetext', `${state.speed}%, one turn in ${turn} s`);
+      speedVal.textContent = `${state.speed}% · one turn in ${turn} s`;
+    }
+
+    /** The slider moved. The label and the preview follow at once; the keyboard gets the new speed when the slider has been still for a moment. */
+    function setSpeed(v) {
+      const s = MS.vinylSpeed(v);
+      if (s === state.speed) return;
+      state.speed = s;
+      save();
+      armSpeed();
+      renderSpeed();
+      syncSpin();
+    }
+
+    function armSpeed() {
+      clearTimeout(speedTimer);
+      speedTimer = setTimeout(settleSpeed, SPEED_SETTLE_MS);
+    }
+
+    /** The slider has not moved for SPEED_SETTLE_MS. A thumb that is still held (a person thinking with the button down) is not final: wait for it to be let go. */
+    function settleSpeed() {
+      if (speedHeld) {
+        speedTimer = setTimeout(settleSpeed, SPEED_SETTLE_MS);
+        return;
+      }
+      commitSpeed();
+    }
+
+    /**
+     * The slider has been still for SPEED_SETTLE_MS: the loop that is current gets the new speed (the same pictures, shown for a
+     * different time, so a new fingerprint) and goes through the usual gate. Nothing is sent before this (see tick), so a drag is one
+     * upload at the end and not one for every step; a speed put back to what the keyboard already shows sends nothing.
+     */
+    function commitSpeed() {
+      clearTimeout(speedTimer);
+      speedTimer = 0;
+      const f = state.frame;
+      const ms = MS.vinylDelay(state.speed);
+      if (f && f.frames && f.frames[0].ms !== ms) {
+        const re = MS.retimeLoop(f, ms);
+        if (spinFor === f.print) spinFor = re.print; // the same loop, so the preview does not start the turn again
+        state.frame = re;
+        gate.offer(re.print, Date.now());
+      }
+      tick();
+    }
+
+    /** The cover as the keyboard will show it, in the style and at the speed that are set now (the slider may have moved while it was drawn). */
+    async function buildFrame(style, cover) {
+      if (style !== 'vinyl') return coverToFrame(cover);
+      const f = await coverToVinylFrames(cover, { ms: MS.vinylDelay(state.speed) });
+      const ms = MS.vinylDelay(state.speed);
+      return f.frames[0].ms === ms ? f : MS.retimeLoop(f, ms);
     }
 
     const hasScreenLink = () => !!(max.demo || (max.cable && max.display));
@@ -548,6 +647,7 @@
       for (const b of styleSeg.children) b.setAttribute('aria-checked', b.dataset.coverStyle === state.style ? 'true' : 'false');
       styleSeg.style.setProperty('--i', idx);
       styleHint.textContent = state.style === 'vinyl' ? HINT_VINYL : HINT_SQUARE;
+      renderSpeed();
       if (!state.on) return syncSpin();
 
       const t = state.track;
@@ -606,7 +706,7 @@
       state.converting = true;
       render();
       try {
-        const f = style === 'vinyl' ? await coverToVinylFrames(info.cover) : await coverToFrame(info.cover);
+        const f = await buildFrame(style, info.cover);
         if (seq !== convertSeq || !state.on) return; // a newer song arrived (or it was turned off) while this one was being read
         state.frame = { key: info.key, cover: info.cover, style, ...f };
         gate.offer(f.print, Date.now());
@@ -623,6 +723,7 @@
 
     // ---- sending
     async function send(manual) {
+      if (speedTimer) commitSpeed(); // "Send now" while the slider has only just moved: the new speed goes with it
       const f = state.frame;
       if (!state.on || !f || state.sending || !hasScreenLink() || max.busy) return;
       const loop = f.frames || null; // the vinyl style goes as a loop of pictures, the square as one still
@@ -647,7 +748,7 @@
     }
 
     function tick() {
-      if (!state.on || state.sending || max.busy) return render();
+      if (!state.on || state.sending || max.busy || speedTimer) return render(); // (while the slider is moving, the loop is not sent: it would go at the old speed)
       const print = gate.due(Date.now());
       if (print && state.frame && state.frame.print === print && hasScreenLink()) send(false);
       else render();
@@ -687,6 +788,8 @@
       state.note = '';
       gate.clear();
       stopSpin();
+      clearTimeout(speedTimer); // a speed that was waiting to be sent has nothing to go on (it is remembered; the next cover is drawn at it)
+      speedTimer = 0;
       if (was && np) {
         try {
           np.stop();
@@ -783,6 +886,8 @@
       if (!STYLES.some((o) => o.id === id) || id === state.style) return;
       state.style = id;
       gate.minGapMs = gapFor(id);
+      clearTimeout(speedTimer); // the new style's picture is drawn at the slider's speed anyway
+      speedTimer = 0;
       save();
       if (reading && state.track) {
         state.frame = null; // the old style's picture must not be sent while the new one is being drawn
@@ -795,6 +900,8 @@
     async function start() {
       if (alive) return;
       alive = true;
+      window.addEventListener('pointerup', letGoSpeed, true);
+      window.addEventListener('pointercancel', letGoSpeed, true);
       if (np && np.current) {
         try {
           const r = await np.current(); // whether this computer can say what is playing, without starting to read it
@@ -809,6 +916,9 @@
 
     function stop() {
       alive = false;
+      window.removeEventListener('pointerup', letGoSpeed, true);
+      window.removeEventListener('pointercancel', letGoSpeed, true);
+      speedHeld = false;
       stopReading();
       gifPlayer.stop();
     }
@@ -833,9 +943,11 @@
       },
       setOn,
       setStyle,
+      setSpeed,
       loadGif,
       setGifFit,
       sendGif,
+      remember: save, // what the screen shows is kept for the next run (the screen editor calls it after its own upload)
       render,
       state,
       gate,

@@ -146,6 +146,7 @@ In the app, press **Support** (on the start screen and in the top bar) for the D
 | Key assignment (experimental) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Own Keyboard section, in place of the Keys tab | ❌ | ❌ | ❌ | ✅ | ✅ |
 | Cover of what is playing on the keyboard's screen (experimental, Windows) | ❌ | ❌ | ❌ | ✅ | ❌ |
+| TFT Editor (its own tab in the header): draw, add text and pictures, and make a frame-by-frame animation for the keyboard's screen (experimental) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Tested by the author | ✅ | ❌ | ❌ | ✅ | ✅ |
 
 **By connection**
@@ -154,6 +155,7 @@ In the app, press **Support** (on the start screen and in the top bar) for the D
 | :-- | :-: | :-: | :-: |
 | Lighting effects and per-key RGB | ✅ | ✅ | ❌ |
 | F75 Max screen cover | ❌ | ✅ | ❌ |
+| F75 Max TFT Editor tab (send your own picture or animation) | ❌ | ✅ | ❌ |
 | Key assignment (experimental; F75, F75 Pro, F87) | ✅ | ✅ | ❌ |
 | Battery level | ✅ | ❌ | ✅ |
 | Charging indicator | ✅ | ✅ | ❌ |
@@ -205,6 +207,10 @@ with a simulated keyboard (the Demo keyboard, or a simulated dongle). Click a pi
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/lighting-glass-realistic.png"><img src="docs/screenshots/lighting-glass-realistic.png" alt="The Lighting tab in the Liquid glass UI with Realistic glass, dark theme" width="260"></a><br><sub>Liquid glass: Realistic</sub></td>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/max.png"><img src="docs/screenshots/max.png" alt="The Lighting tab of an F75 Max on its 2.4G dongle, with the picture of the white, blue and purple board" width="260"></a><br><sub>F75 Max (experimental): Lighting</sub></td>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen.png"><img src="docs/screenshots/max-screen.png" alt="The Lighting section of an F75 Max with the Screen cover card under the lighting controls: the cover that is playing, shown as the keyboard's screen will show it" width="260"></a><br><sub>F75 Max (experimental): Screen cover</sub></td>
+</tr>
+<tr>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-editor.png"><img src="docs/screenshots/max-editor.png" alt="The TFT Editor page of an F75 Max: a smiling face and the word Hiiiii drawn on the 128 by 128 canvas, the Draw, Erase, Text and Picture tools, the colour choice, and a strip of two frames below" width="260"></a><br><sub>F75 Max (experimental): TFT Editor</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen-vinyl.png"><img src="docs/screenshots/max-screen-vinyl.png" alt="The Screen cover card of an F75 Max with the Vinyl disc style: the Disc speed slider at 50 percent, one turn in 3.6 seconds, with Slower and Faster at its ends, and the record that is playing" width="260"></a><br><sub>F75 Max (experimental): Vinyl disc speed</sub></td>
 </tr>
 </table>
 

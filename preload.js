@@ -69,7 +69,7 @@ contextBridge.exposeInMainWorld('aulaHost', {
       return () => ipcRenderer.removeListener('np:track', fn);
     },
   },
-  saveFile: (name, text) => ipcRenderer.invoke('host:save-file', { name, text }),
+  saveFile: (name, text, opts) => ipcRenderer.invoke('host:save-file', opts && opts.base64 ? { name, base64: String(text) } : { name, text }),
   openFile: () => ipcRenderer.invoke('host:open-file'),
   update: {
     info: () => ipcRenderer.invoke('update:info'),

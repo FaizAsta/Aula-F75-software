@@ -52,8 +52,8 @@ html:not(.glass) #maxRoot .ka-exp {
   .mx-col:nth-child(2) > :nth-child(2) { order: 3; }
   .mx-col:nth-child(1) > :nth-child(2) { order: 4; }
 }
-#mxCoverCard .field-head, #mxGifCard .field-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-#mxCoverCard .exp-badge, #mxGifCard .exp-badge {
+#mxCoverCard .field-head, #mxGifCard .field-head, #mxEditorCard > .field:first-child .field-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#mxCoverCard .exp-badge, #mxGifCard .exp-badge, #mxEditorCard .exp-badge {
   flex: none;
   padding: 3px 9px;
   border-radius: 999px;
@@ -78,3 +78,85 @@ html:not(.glass) #maxRoot .ka-exp {
 .mx-cover-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .mx-cover-text .fh-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 .mx-cover-text .hint { margin: 0; }
+/* The disc's speed slider (Vinyl style only; the page hides it with [hidden] for the Square style): a label with its value, the track, a hint */
+.mx-cover-speed { margin-top: 12px; }
+.mx-cover-speed .range-wrap { margin-top: 2px; }
+.mx-cover-speed .hint { margin: 4px 0 0; }
+
+/* ------------------------------------------------------------------------------------------------ TFT Editor page (maxscreen-editor.js)
+   The F75 Max's "TFT Editor" tab holds the screen editor as a full-width card: the picture to draw on at 3 x the screen's size (every
+   screen pixel is a 3 x 3 square), the tools and colour beside it, the strip of frames under it, and the buttons. One column on a narrow window. */
+#mxEditorCard { margin-top: 0; }
+.mx-ed-main { display: grid; grid-template-columns: 384px minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 880px) { .mx-ed-main { grid-template-columns: minmax(0, 1fr); } }
+.mx-ed-left { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.mx-ed-stagewrap {
+  width: 384px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  line-height: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mx-ed-stage:focus { outline: none; }
+.mx-ed-stage:focus-visible { outline: 2px solid rgb(var(--glow-ink) / 0.7); outline-offset: -2px; }
+.mx-ed-stage { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; cursor: crosshair; outline: none; }
+.mx-ed-stagewrap:has(.mx-ed-stage:focus-visible) { box-shadow: inset 0 0 0 2px rgb(var(--glow-ink) / 0.85); }
+#mxEditorCard[data-tool="erase"] .mx-ed-stage { cursor: cell; }
+#mxEditorCard[data-tool="move"] .mx-ed-stage { cursor: move; }
+#mxEditorCard[data-tool="pick"] .mx-ed-stage { cursor: copy; }
+#mxEditorCard[data-tool="text"] .mx-ed-stage, #mxEditorCard[data-tool="picture"] .mx-ed-stage, #mxEditorCard[data-playing="1"] .mx-ed-stage { cursor: default; }
+.mx-ed-opts { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; width: 384px; max-width: 100%; }
+.mx-ed-opt { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.mx-ed-opts .btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+#mxEditorCard .btn svg { width: 14px; height: 14px; flex: none; fill: currentColor; stroke: none; pointer-events: none; }
+#mxEditorCard #mxEdEye svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#mxEdEye { display: inline-flex; align-items: center; gap: 6px; }
+#mxEdEye[data-on="1"] { background: rgb(var(--glow) / 0.2); color: var(--hi); box-shadow: inset 0 0 0 1px rgb(var(--glow-ink) / 0.6); }
+.mx-ed-left .hint { margin-top: 0; width: 384px; max-width: 100%; }
+.mx-ed-right { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.mx-ed-panel[hidden], .mx-ed-place[hidden], #mxEdPicControls[hidden], #mxEdAddText[hidden] { display: none; }
+.mx-ed-panel .field-head { margin-bottom: 10px; }
+.mx-ed-panel .btn-row, .mx-ed-place .btn-row { margin-top: 12px; }
+.mx-ed-gap { margin-top: 16px; }
+.mx-ed-panel .text-in { width: 100%; box-sizing: border-box; }
+.mx-ed-colour .color-edit { margin-top: 0; }
+.mx-ed-colour .swatches.small { margin-top: 14px; }
+/* The eraser at the end of the quick colours: a round button like the colour dots, with a little eraser drawn on it. */
+.mx-ed-colour .swatch.eraser { display: inline-grid; place-items: center; background: rgb(var(--ink) / 0.08); color: var(--muted); }
+.mx-ed-colour .swatch.eraser:hover:not(:disabled), .mx-ed-colour .swatch.eraser[aria-checked="true"] { color: var(--text); }
+.mx-ed-colour .swatch.eraser svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.mx-ed-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 12px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.mx-ed-frame {
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+  transition: box-shadow 0.15s, transform 0.12s;
+}
+.mx-ed-frame:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+.mx-ed-frame:active { transform: scale(0.96); }
+.mx-ed-frame[aria-pressed="true"] { box-shadow: inset 0 0 0 2px rgb(var(--glow-ink) / 0.85), 0 0 0 3px rgb(var(--glow) / 0.16); }
+.mx-ed-frame canvas { display: block; width: 64px; height: 64px; border-radius: 8px; background: #000; }
+.mx-ed-fn {
+  position: absolute;
+  left: 9px;
+  bottom: 7px;
+  font: 700 10.5px var(--font);
+  color: #fff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.9);
+  pointer-events: none;
+}
+.mx-ed-framebtns { margin-top: 4px; }
+.mx-ed-delay { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.mx-ed-delay .range-wrap { flex: 1; min-width: 140px; padding-top: 0; }
+.mx-ed-actions .btn.primary { margin-left: auto; }
+#mxEditorCard[data-playing="1"] .mx-ed-strip { opacity: 0.6; }

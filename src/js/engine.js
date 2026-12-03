@@ -129,6 +129,9 @@
       // show a new config, so a read that still shows the old one is asked again after each of these pauses (ms) before the
       // write is called a failure. A read that already matches ends the wait at once.
       this.verifyDelays = opts.verifyDelays ?? [0, 150, 250, 400, 600, 800];
+      // A keyboard that has only just switched on can ignore writes for a moment, so a restore that was not kept is tried again
+      // after each of these pauses (ms), then given up. Each entry is one more try.
+      this.restoreRetryMs = opts.restoreRetryMs ?? [4000, 10000, 25000];
 
       this.brightMax = this._loadBrightMax(); // how many brightness levels the app offers; starts at the full 9 (0..9) unless the person chose fewer, and grows when the keyboard reports more
 
@@ -190,6 +193,9 @@
       this._applying = false;
       this._timer = null;
       this._wakeTimer = null;
+      this._wakeSeen = false; // the keyboard said it came online while this app still showed it as awake (see checkOnline)
+      this._restoreTimer = null;
+      this._restoreTry = 0;
       this._lastSync = 0;
       this._syncHits = [];
       this._syncOff = false;
@@ -675,6 +681,8 @@
       this._stopPolling();
       if (this._wakeTimer) clearTimeout(this._wakeTimer);
       this._wakeTimer = null;
+      if (this._restoreTimer) clearTimeout(this._restoreTimer);
+      this._restoreTimer = null;
       const io = this.io;
       if (this.transport) this.transport.close();
       this.transport = null;
@@ -711,6 +719,7 @@
 
     _onEvent(e) {
       if (e.kind !== 2) return;
+      this._wakeSeen = true;
       if (this._wakeTimer) clearTimeout(this._wakeTimer);
       this._wakeTimer = setTimeout(() => this.checkOnline(), 250);
     }
@@ -750,8 +759,17 @@
           else {
             // It woke up: from here on this is a stretch of trying, so a failed read is not shown as an error at once.
             if (!this._tryingSince) this._tryingSince = Date.now();
+            this._wakeSeen = false;
             await this.refresh({ restore: true });
           }
+        } else if (online && this.status === 'ready' && this._wakeSeen) {
+          // The keyboard reported coming online, but this app never saw it asleep: it was switched off and on again between two
+          // checks (or the window was not in focus, and an out-of-focus app asks nothing). It may have come back on its default
+          // lighting, so it is read and restored like any other wake-up. Before, only a change from "asleep" to "awake" did that,
+          // and the next look at the lighting block took the defaults for something the person had chosen on the keyboard and
+          // remembered them in place of their settings. Unsaved edits are never read over.
+          this._wakeSeen = false;
+          if (!(this.cur && this.dirtyKeys().length)) await this.refresh({ restore: true });
         } else if (!online && this.status === 'ready') {
           this._setStatus('asleep');
         }
@@ -816,8 +834,40 @@
         if (!opts.quietError) this._setStatus('error', err.message);
         throw err;
       }
-      if (opts.restore) await this._restoreKept().catch(() => {});
+      if (opts.restore) {
+        if (!opts.retry) this._restoreTry = 0;
+        this._planRestoreRetry(await this._restoreKept().catch(() => null));
+      }
       await this.pollBattery().catch(() => {});
+    }
+
+    /**
+     * A restore that was written but not kept (a keyboard that has only just switched on can ignore writes for a moment) is tried
+     * again after each pause in restoreRetryMs, and then given up: nothing retried it before, so the keyboard stayed on its defaults
+     * until the next time it was switched off and on. A retry reads the keyboard again first, so it never writes over a keyboard that
+     * has the remembered settings by now, nor over unsaved edits.
+     */
+    _planRestoreRetry(r) {
+      if (this._restoreTimer) clearTimeout(this._restoreTimer);
+      this._restoreTimer = null;
+      if (!r || !r.restored || r.ok) {
+        this._restoreTry = 0;
+        return;
+      }
+      if (this._restoreTry >= this.restoreRetryMs.length) {
+        this._restoreTry = 0;
+        return;
+      }
+      const t = this.transport;
+      const gap = this.restoreRetryMs[this._restoreTry++];
+      this._note(`the remembered settings were not kept: trying again in ${Math.round(gap / 100) / 10} s`);
+      this._restoreTimer = setTimeout(() => {
+        this._restoreTimer = null;
+        if (!t || this.transport !== t || this.status !== 'ready' || this._applying || this._restoring || this._lowLight) return;
+        if (this.cur && this.dirtyKeys().length) return;
+        this.refresh({ restore: true, retry: true }).catch(() => {});
+      }, gap);
+      if (this._restoreTimer.unref) this._restoreTimer.unref();
     }
 
     // ------------------------------------------------------ brightness range
@@ -910,7 +960,10 @@
         rgb: Array.from(blocks.rgb || (prev && prev.rgb) || []),
         colors: Array.from(blocks.colors || (prev && prev.colors) || []),
       };
-      if (!next.led.length || !next.rgb.length || !next.colors.length) return;
+      // A block may be missing only when this link cannot read it (the USB-C cable may not hand over the palette or the per-key
+      // colours). Requiring all three meant nothing was ever remembered on such a cable. A block that is missing is never
+      // compared or written: keepDiffers() and _restoreKept() leave it alone.
+      if (!next.led.length || (this.readable.rgb && !next.rgb.length) || (this.readable.colors && !next.colors.length)) return;
       try {
         this.storage.setItem(KEY.keep, JSON.stringify(next));
       } catch (_) {
@@ -938,8 +991,10 @@
       const snap = this.keepSnapshot();
       if (!snap || !this.dev0) return false;
       const r = this.readable;
-      if ((r.rgb && snap.rgb.length !== this.dev0.rgb.length) || (r.colors && snap.colors.length !== this.dev0.colors.length)) return false;
-      return !P.sameLed(P.keepLedFor(snap.led, this.dev0.led), this.dev0.led) || (r.rgb && !P.same(snap.rgb, this.dev0.rgb)) || (r.colors && !P.same(snap.colors, this.dev0.colors));
+      const rgb = r.rgb && snap.rgb.length > 0; // a block the remembered copy does not hold is not compared
+      const colors = r.colors && snap.colors.length > 0;
+      if ((rgb && snap.rgb.length !== this.dev0.rgb.length) || (colors && snap.colors.length !== this.dev0.colors.length)) return false;
+      return !P.sameLed(P.keepLedFor(snap.led, this.dev0.led), this.dev0.led) || (rgb && !P.same(snap.rgb, this.dev0.rgb)) || (colors && !P.same(snap.colors, this.dev0.colors));
     }
 
     /**
@@ -957,7 +1012,7 @@
         this._saveKeep(readableOnly(this.dev0, this.readable));
         return { restored: false, reason: 'first' };
       }
-      if ((this.readable.rgb && snap.rgb.length !== this.dev0.rgb.length) || (this.readable.colors && snap.colors.length !== this.dev0.colors.length)) {
+      if ((this.readable.rgb && snap.rgb.length && snap.rgb.length !== this.dev0.rgb.length) || (this.readable.colors && snap.colors.length && snap.colors.length !== this.dev0.colors.length)) {
         return { restored: false, reason: 'layout' };
       }
       if (!this.keepDiffers()) return { restored: false, reason: 'same' };
@@ -971,18 +1026,19 @@
         // Only what was really read on this link is put back; a stand-in block stays as it is.
         this.cur = {
           led: P.keepLedFor(snap.led, this.dev0.led), // the knob function stays as the keyboard has it
-          rgb: this.readable.rgb ? snap.rgb.slice() : this.dev0.rgb.slice(),
-          colors: this.readable.colors ? snap.colors.slice() : this.dev0.colors.slice(),
+          rgb: this.readable.rgb && snap.rgb.length ? snap.rgb.slice() : this.dev0.rgb.slice(),
+          colors: this.readable.colors && snap.colors.length ? snap.colors.slice() : this.dev0.colors.slice(),
         };
         this.emit('change');
         const r = await this.apply(null, { restore: true });
-        this.emit('restored', r);
-        return { restored: true, ok: r.ok && r.modeOk, reason: 'written' };
+        const ok = r.ok && r.modeOk;
+        this.emit('restored', { ...r, retrying: !ok && this._restoreTry < this.restoreRetryMs.length });
+        return { restored: true, ok, reason: 'written' };
       } catch (err) {
         // The write failed part way. Show the keyboard's real state again and leave the remembered copy untouched.
         this.cur = clone(this.dev0);
         this.emit('change');
-        this.emit('restored', { ok: false, error: err.message, written: [] });
+        this.emit('restored', { ok: false, error: err.message, written: [], retrying: this._restoreTry < this.restoreRetryMs.length });
         return { restored: true, ok: false, reason: 'error' };
       } finally {
         this._restoring = false;
@@ -1434,6 +1490,10 @@
         return;
       }
       if (this.status !== 'ready') return;
+      if (this._wakeSeen && !this._checking) {
+        await this.checkOnline(); // an online event that came while a write was running (checkOnline waits for writes)
+        if (this.status !== 'ready') return;
+      }
       await this._lookForCable(); // a plug event that was missed must not leave the charging bolt out
       if (this.status !== 'ready') return;
       if (await this._quiet()) return; // nobody is at the computer: let the keyboard's sleep timer run
@@ -1680,6 +1740,7 @@
         // changes made on the keyboard since the last read) therefore are not overwritten by an out-of-date copy.
         const base = {};
         const pre = {}; // what the keyboard held for each block just before this write
+        let preReadFailed = false; // one block that got no answer: the link is slow right now, so the rest are not asked (each would wait out its own timeout before the change is even sent)
         for (const k of keys) {
           if (k === 'colors' && resend && !dirty.includes('colors')) {
             // Sent again as the app holds them: what the keyboard answers now may already be blank.
@@ -1689,9 +1750,12 @@
           }
           let fresh = null;
           try {
-            if (this.readable[k]) fresh = await t.readBlock(BLOCKS[k].get);
+            // The lighting block gets the full number of tries; the palette and per-key colours two (as in refresh()), so a slow
+            // wireless link does not hold the change back for seconds before it is sent.
+            if (this.readable[k] && !preReadFailed) fresh = await (k === 'led' ? t.readBlock(BLOCKS[k].get) : t.readBlock(BLOCKS[k].get, 0, 2));
           } catch (_) {
             fresh = null; // could not re-read: fall back to writing our copy as it is
+            preReadFailed = true;
           }
           // The person's edits are laid over the keyboard's colours at full strength, so what it holds dimmed is brought back first.
           const full = k === 'colors' && fresh ? this._toMaster(fresh) : fresh;
@@ -1755,14 +1819,20 @@
 
         let allOk = true;
         const back = {};
-        const unverified = []; // sent, but the keyboard could not be asked what it now holds (cable only)
+        const unverified = []; // sent, but the keyboard could not be asked what it now holds (the cable cannot give some blocks back; a 2.4G link can be slow to answer)
+        let slowLink = false; // some block went unchecked because the keyboard did not answer in time (not because the link cannot do it)
         for (const k of keys) {
           if (k === 'colors' && resend && !dirty.includes('colors')) continue; // nothing new to check: the block is as the app held it
           if (this.readable[k]) {
             try {
               back[k] = await this._readBack(t, k, out[k], intended[k]);
             } catch (err) {
-              if (!(t.optionalBlocks && k !== 'led')) throw err;
+              // The lighting block is what the person changed: if it cannot be read back, that is reported. The palette and the
+              // per-key colours were acknowledged fragment by fragment as they were written, so a read-back that gets no answer
+              // (the cable cannot give them back at all; a 2.4G link can be slow for one request) leaves that part unchecked.
+              // It used to throw here, so a change that had already reached the keyboard showed "no answer to command 0x49".
+              if (k === 'led' || (!t.optionalBlocks && !(err instanceof CommError))) throw err;
+              if (!t.optionalBlocks) slowLink = true;
             }
           }
           if (!back[k]) {
@@ -1780,7 +1850,7 @@
         this.emit('change');
         // The person applied lighting of their own while the red light was on: that is their choice now, so nothing is put back.
         if (this._lowLight && !opts.lowLight) this._clearLowLight();
-        const result = { ok: allOk, written: keys, modeOk, committed, mode: P.getMode(this.dev0.led), unverified, colorsResent: !!resend && !dirty.includes('colors'), colorsMissing: perKeyOn && !resend };
+        const result = { ok: allOk, written: keys, modeOk, committed, mode: P.getMode(this.dev0.led), unverified, slowLink, colorsResent: !!resend && !dirty.includes('colors'), colorsMissing: perKeyOn && !resend };
         this.emit('applied', result);
         return result;
       } finally {

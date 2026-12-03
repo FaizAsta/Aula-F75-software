@@ -154,7 +154,8 @@
 
     let active = false;
     let screenCard = null; // the F75 Max's "Screen cover" card (maxscreen-ui.js), built with its Keyboard page
-    let tab = 'lighting'; // which section of the Max screen is showing: lighting | perkey | keyboard
+    let screenEditor = null; // the F75 Max's "TFT Editor" page (maxscreen-editor.js): draw, text, pictures and frames for its screen
+    let tab = 'lighting'; // which section of the Max screen is showing: lighting | perkey | keyboard | tft
     const sel = new Set(); // the keys picked with the Select tool on the Per-key page (lights, as on the F75 screen)
     let missed = 0;
     let drag = null; // 'add' | 'del' | 'brush' while the pointer is down on the picture
@@ -344,8 +345,10 @@
         el('p', { class: 'hint', text: FAM.note }));
 
       // The F75 Max's screen cards (maxscreen-ui.js): both go on the Lighting page below.
+      if (screenEditor) screenEditor.stop();
       if (screenCard) screenCard.stop();
       screenCard = FAM.id === 'max' && window.AulaMaxScreenUI ? window.AulaMaxScreenUI.create({ max, el, storage, toast, host: window.aulaHost }) : null;
+      screenEditor = screenCard && window.AulaMaxScreenEditor ? window.AulaMaxScreenEditor.create({ max, el, storage, toast, host: window.aulaHost, cover: screenCard }) : null;
 
       // ---- lighting
       refs.effects = el('div', { class: 'effects', role: 'radiogroup', 'aria-label': 'Lighting effect' });
@@ -384,6 +387,8 @@
           el('div', { class: 'eff-chips', id: 'mxEffChips' })),
         refs.effects,
         el('p', { class: 'note', id: 'mxEffNote' }));
+      // The Stock / Custom switch goes right above the small effect pictures, and the custom pictures under them (custom-fx.js)
+      if (window.AulaCustomFx) window.AulaCustomFx.mount(refs.effects);
       const controlsGroup = el('div', { class: 'group' },
         el('div', { class: 'field', id: 'mxBrightField' },
           el('div', { class: 'field-head' }, el('h3', {}, ico('bright'), 'Brightness'), el('span', { class: 'fh-right' }, meter('mxMeterBright', BL), el('span', { class: 'val', id: 'mxValBright' }))),
@@ -406,6 +411,10 @@
             el('div', { class: 'mx-col' }, effectsBlock, screenCard.gifNode),
             el('div', { class: 'mx-col' }, controlsGroup, screenCard.coverNode))
           : el('div', { class: 'split' }, effectsBlock, controlsGroup));
+
+      // ---- TFT Editor
+      // The F75 Max's screen editor has a page of its own: the "TFT Editor" tab in the header, which is only there while an F75 Max is on screen.
+      const tft = el('div', { id: 'mxTft' }, screenEditor ? screenEditor.node : null);
 
       // ---- per-key
       // The painting happens on the keyboard picture at the top of the window (the F75 screen does the same): the picture's pointer goes to
@@ -525,8 +534,8 @@
       const keyboard = FAM.hasSettings ? buildSettingsPage() : buildInfoPage();
 
       refs.status = el('p', { class: 'hint mx-status', id: 'mxStatus', role: 'status', 'aria-live': 'polite' });
-      root.append(refs.exp, lighting, perkey, keyboard, refs.status);
-      refs.sections = { lighting, perkey, keyboard };
+      root.append(refs.exp, lighting, perkey, keyboard, tft, refs.status);
+      refs.sections = { lighting, perkey, keyboard, tft };
     }
 
     /**
@@ -561,7 +570,7 @@
     // several colours is drawn that way whatever single colour was last chosen, and one that can run in either is drawn in multicolour
     // unless it is the running effect (that card shows the real light), Static (its card is the chosen colour) or Off (dark).
     const cardState = (entry) => {
-      const st = fxState();
+      const st = { ...fxState(), spread: true }; // spread: a card whose effect shows one colour over the whole board is drawn as a rainbow across the keys (max-fx.js draw)
       if (!FAM.colourCards) return st;
       const e = entry.e;
       if (e.mode === 0 || e.mode === 1) return st;
@@ -988,8 +997,10 @@
       shell.dataset.maxView = 'max';
       root.setAttribute('aria-label', FAM.model);
       relabel(true);
+      tftTab(!!screenEditor);
       root.hidden = false;
       render();
+      if (ctx.onEnter) ctx.onEnter(); // the header's tab bar has changed: the app draws it again
       if (screenCard) screenCard.start(); // reads what is playing for as long as this screen is open
       // The F75 HE can be read: start from what the keyboard holds rather than from what the app last sent.
       if (FAM.readBack) max.sync().then(() => max.pollBattery()).then(render).catch(() => {});
@@ -1007,6 +1018,10 @@
 
     /** Takes this screen's pieces out of the shared panel and the picture (the next keyboard builds its own). */
     function unbuild() {
+      if (screenEditor) {
+        screenEditor.stop();
+        screenEditor = null;
+      }
       if (screenCard) {
         screenCard.stop();
         screenCard = null;
@@ -1025,6 +1040,7 @@
       shell.dataset.kb = '';
       shell.dataset.maxView = '';
       relabel(false);
+      tftTab(false);
       root.hidden = true;
       unbuild();
       max.disconnect();
@@ -1048,8 +1064,14 @@
       }
     }
 
+    /** The header's "TFT Editor" tab: the F75 Max's screen editor, so it is there only while an F75 Max is on screen (not for the F75 HE or any other keyboard). */
+    function tftTab(on) {
+      const t = document.getElementById('tab-tft');
+      if (t) t.hidden = !on;
+    }
+
     /** The app's tab → the Max section it stands for, or null for the app's own panels (Settings). */
-    const SECTION = { lighting: 'lighting', perkey: 'perkey', keys: 'keyboard' };
+    const SECTION = { lighting: 'lighting', perkey: 'perkey', keys: 'keyboard', tft: 'tft' };
     function show(appTab) {
       const sec = SECTION[appTab] || null;
       if (sec) tab = sec;
@@ -1090,6 +1112,45 @@
       }
       return 1;
     }
+    // Computer left alone: the keyboard's own sleep timer counts from the last thing that happens to it, and a battery read every
+    // 15 s keeps it awake. Same rule as the F75 window (engine.js, _quiet): after QUIET_AFTER_S seconds without keyboard or mouse input
+    // on the computer the battery is read only every QUIET_MS, and someone touching the computer picks the 15 s reads up again at once.
+    // Never for the demo keyboard, and not when the page cannot tell how long the computer has been idle.
+    const QUIET_AFTER_S = 20;
+    const QUIET_MS = 5 * 60 * 1000;
+    let quietSince = 0;
+    let lastQuiet = 0;
+    async function quiet() {
+      if (!ctx.idleSeconds || max.demo) return false;
+      let idle = 0;
+      try {
+        idle = Number(await ctx.idleSeconds());
+      } catch (_) {
+        return false;
+      }
+      if (!(idle >= QUIET_AFTER_S)) {
+        quietSince = 0;
+        return false;
+      }
+      const now = Date.now();
+      if (!quietSince) {
+        quietSince = now;
+        lastQuiet = now;
+        return true;
+      }
+      if (now - lastQuiet >= QUIET_MS) {
+        lastQuiet = now;
+        return false;
+      }
+      return true;
+    }
+    /** The 15 s battery read: skipped out of focus (away() has its own slow read) and while the computer sits idle. */
+    async function batteryTick() {
+      if (!active || !max.dongle || offFocus()) return;
+      if (await quiet()) return;
+      if (!active || !max.dongle || offFocus()) return; // things can change while the idle time was being asked
+      await max.pollBattery().then(render);
+    }
     async function tick() {
       const a = away();
       if (a) {
@@ -1112,7 +1173,7 @@
     function watch(ms = 2500) {
       if (timer) return;
       timer = setInterval(() => tick().catch(() => {}), ms);
-      batteryTimer = setInterval(() => active && max.dongle && !offFocus() && max.pollBattery().then(render), 15000);
+      batteryTimer = setInterval(() => batteryTick().catch(() => {}), 15000);
       tick().catch(() => {});
     }
 

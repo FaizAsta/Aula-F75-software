@@ -140,7 +140,7 @@ test('glass.js: cards, chips, pills, inputs and menus refract, and so do the box
   const { targets, panels } = surfaces();
   for (const c of ['.effect', '.chip', '.sb-chip', '.stage-view', '.select', '.text-in', '.color-pick', '.win-btn', '.day', '.ka-chip', '.ka-key', '.bat-bar', '.hm-dev', '.toast', '.sup-pop', '.upd-card'])
     assert.ok(targets.includes(c), `${c} is not a glass surface`);
-  for (const c of ['.group', '.help-body', '.stage']) assert.ok(panels.includes(c), `${c} is not a glass panel`);
+  for (const c of ['.group', '.help-body', '.stage', '.eff-top']) assert.ok(panels.includes(c), `${c} is not a glass panel`);
   // a box that holds glass controls must not also be a leaf, or the controls inside would lose the picture
   const has = (list, c) => new RegExp(`(^|[\\s,'])${c.replace('.', '\\.')}(?![\\w-])`).test(list); // .stage must not match .stage-view
   for (const c of ['.group', '.help-body', '.stage']) assert.ok(!has(targets, c), `${c} must not carry the backdrop-filter itself`);

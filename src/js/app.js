@@ -187,6 +187,7 @@
         toast: (m, kind, ms) => toast(m, kind, ms),
         busyElsewhere: () => !!prefs.demo || !!session.connected,
         isAway: () => !prefs.demo && !document.hasFocus(),
+        idleSeconds: host && host.idleSeconds ? () => host.idleSeconds() : null, // seconds since the last keyboard / mouse input on the computer: the battery is read rarely while it sits idle (max-ui.js)
         getView: () => prefs.view, // the Live / Picture switch on the keyboard picture
         animate: () => !!prefs.animate && !reduceMotion, // the effect cards' little keyboards play only when animation is on
         shown: () => windowShown, // false while the window is in the tray or minimised: nothing is drawn then
@@ -199,6 +200,7 @@
         pictureOnly: () => pictureOnly(),
         stage: (id) => useLayout(id),
         onLeave: () => scheduleRender(),
+        onEnter: () => scheduleRender(),
       })
     : null;
 
@@ -559,7 +561,13 @@
       pressed: (led, now) => ((Math.floor((t === undefined ? 0 : now) * 3) + led * 37) % 11 === 0 ? 1 : 0),
     };
     for (const k of L.KEYS) {
-      const col = e.off ? [34, 38, 48] : V.keyColor(e.mode, k, tt, st);
+      // Rainbow: the tile shows the whole RGB spread across the keys (like the F75 Max's Colourful card), not the one colour the
+      // keyboard happens to be showing at that instant (red). Only the card is drawn this way; the big keyboard picture is untouched.
+      const col = e.off
+        ? [34, 38, 48]
+        : e.mode === 3
+          ? P.hsv(((k.x + k.w / 2) / L.WIDTH) * 0.85 - (t === undefined ? 0 : tt) * 0.12, 1, 1)
+          : V.keyColor(e.mode, k, tt, st);
       const lit = e.off ? col : col.map((v) => Math.max(v, 22));
       g.fillStyle = `rgb(${lit[0] | 0},${lit[1] | 0},${lit[2] | 0})`;
       g.fillRect(pad + k.x * sx + 0.8, pad + k.y * sy + 0.8, k.w * sx - 1.6, sy - 1.6);
@@ -785,9 +793,16 @@
     });
   }
 
+  /** The TFT Editor tab is the F75 Max's (max-ui.js shows it only while one is on screen); every other keyboard has no such page. */
+  function tftTabOn() {
+    const t = $('#tab-tft');
+    return !!t && !t.hidden;
+  }
+
   function render() {
     suggestModel();
     checkModelFits();
+    if (tab === 'tft' && !tftTabOn()) tab = 'lighting'; // the F75 Max went away (unplugged, or another keyboard took the window) while its TFT Editor was open
     renderTabs();
     renderTop();
     renderOverlay();
@@ -1646,15 +1661,66 @@
   function renderStageBg() {
     $('#swStageBg').setAttribute('aria-checked', prefs.stageBgOn ? 'true' : 'false');
   }
-  function setStyle(style) {
+  /**
+   * Classic and Liquid glass give the window, the pages, the boxes, the rows and the tiles different animation names, and different sizes
+   * and paddings with transitions of their own. Switching from one to the other therefore started every entrance animation over (the whole
+   * window zoomed in on a bouncy spring and every box rose in again) and slid each box, tab and row to its new size, so the page seemed to
+   * bump. Nothing is meant to enter or move when only the look changes, so whatever the switch itself started is finished on the spot, before
+   * it is painted. Left alone: animations that were already running, endless ones (the ambient light, the live dots) and the highlight of a
+   * segmented control, which is the click's own feedback. Call this before the switch; it returns the function that finishes what started.
+   */
+  function calmSwitch() {
+    if (typeof document.getAnimations !== 'function') return () => {};
+    const known = new Set(document.getAnimations());
+    return () => {
+      for (const a of document.getAnimations()) {
+        if (known.has(a) || (a.animationName === undefined && a.transitionProperty === undefined)) continue; // a script's animation or one that was already playing
+        const fx = a.effect;
+        if (!fx || !fx.getComputedTiming || fx.getComputedTiming().iterations === Infinity) continue; // finish() throws on an endless one
+        if (fx.target && fx.target.closest && fx.target.closest('.seg')) continue;
+        if (String(fx.pseudoElement || '').startsWith('::view-transition')) continue; // the slow dissolve below is meant to play
+        try {
+          a.finish();
+        } catch {
+          /* one that cannot finish simply plays */
+        }
+      }
+    };
+  }
+  /** Whether a change of look may dissolve slowly: the window can do it, the person has not turned animation off or asked for less motion. */
+  const canDissolve = () => typeof document.startViewTransition === 'function' && !reduceMotion && prefs.animate && !document.hidden;
+  function setStyle(style, { smooth = false } = {}) {
     if (!G || (style !== 'classic' && style !== 'glass')) return;
-    prefs.style = style;
-    savePrefs();
-    G.setParams(prefs.glass);
-    G.setType(prefs.glassType);
-    G.set(style === 'glass');
-    renderStyle();
-    renderBackground(); // the frosted window steps aside while the glass paints its own backdrop
+    const apply = () => {
+      const calm = calmSwitch();
+      prefs.style = style;
+      savePrefs();
+      G.setParams(prefs.glass);
+      G.setType(prefs.glassType);
+      G.set(style === 'glass');
+      renderStyle();
+      renderBackground(); // the frosted window steps aside while the glass paints its own backdrop
+      // Once now, and again before the next two paints: the glass scripts add their own classes a moment after the switch (a microtask later),
+      // and those change the look again.
+      calm();
+      requestAnimationFrame(() => {
+        calm();
+        requestAnimationFrame(calm);
+      });
+    };
+    // From the Settings buttons the old look dissolves into the new one (a view transition: motion.css, section 6). The change itself is made
+    // inside it, so everything that moves because of it (boxes, rows, tabs) is already in place when the dissolve starts, and nothing bounces.
+    if (smooth && style !== prefs.style && canDissolve()) {
+      try {
+        const vt = document.startViewTransition(apply);
+        for (const p of [vt.ready, vt.finished]) p.catch(() => {}); // skipped (window hidden, or another change started): the change is still made
+        vt.updateCallbackDone.catch((e) => console.error('Changing the style failed:', e));
+        return;
+      } catch {
+        /* no transition: change it at once */
+      }
+    }
+    apply();
   }
   // Glass type (Settings > Theme > Liquid glass): the same surfaces, painted by a plain blur (Normal) or by bending glass (Realistic).
   function setGlassType(type) {
@@ -2186,7 +2252,9 @@
         // Per-key is on, but the keyboard does not hand its colours over this link and none were painted in this app: nothing could go out with the change.
         toast('The change was sent, but the per-key colours could not be sent with it: this link cannot read them from the keyboard and none were painted in this app yet. If the keys went dark, paint any key in the Per-key tab and press Apply to bring them back.', 'warn', 12000);
       } else if (r.ok && r.modeOk && r.unverified && r.unverified.length) {
-        toast(`${r.written.includes('led') && live ? `${live.name} is now running on the keyboard.` : 'Sent to the keyboard.'} The cable cannot report ${r.unverified.includes('colors') ? 'per-key colours' : 'the palette'} back, so that part could not be checked.`, 'ok', 7000);
+        const unchecked = r.unverified.includes('colors') ? 'per-key colours' : 'the palette';
+        const why = r.slowLink ? `The keyboard was slow to send ${unchecked} back, so that part could not be checked.` : `The cable cannot report ${unchecked} back, so that part could not be checked.`;
+        toast(`${r.written.includes('led') && live ? `${live.name} is now running on the keyboard.` : 'Sent to the keyboard.'} ${why}`, 'ok', 7000);
       } else if (r.ok && r.modeOk) {
         toast(r.written.includes('led') && live ? `${live.name} is now running on the keyboard.` : 'Saved to the keyboard.', 'ok');
       } else if (!r.modeOk) {
@@ -2206,7 +2274,7 @@
 
   // ------------------------------------------------------------------ actions
 
-  const TAB_ORDER = ['lighting', 'perkey', 'keys', 'battery', 'settings'];
+  const TAB_ORDER = ['lighting', 'perkey', 'keys', 'tft', 'battery', 'settings'];
 
   // Settings has four pages: Keyboard, App, Theme and Debugging (always last). It opens on Keyboard; the page is not saved.
   const SET_PAGES = ['keyboard', 'app', 'theme', 'debug'];
@@ -2229,6 +2297,7 @@
   }
   function setTab(t) {
     if (MXU && MXU.active() && t === 'battery') return; // the Max's battery sits in the header chip; the F75 panel does not apply
+    if (t === 'tft' && !tftTabOn()) return; // only an F75 Max has a TFT Editor
     // Panels slide in from the side the new tab sits on.
     const panels = $('.panels');
     if (panels && t !== tab) panels.dataset.dir = TAB_ORDER.indexOf(t) >= TAB_ORDER.indexOf(tab) ? 'fwd' : 'back';
@@ -2429,7 +2498,7 @@
     for (const b of $$('.tab-btn')) b.addEventListener('click', () => setTab(b.dataset.tab));
     $('.tabs').addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const btns = $$('.tab-btn');
+      const btns = $$('.tab-btn').filter((b) => !b.hidden); // the TFT Editor tab is left out while no F75 Max is on screen
       const i = btns.findIndex((b) => b.dataset.tab === tab);
       const next = i < 0 ? btns[e.key === 'ArrowRight' ? 0 : btns.length - 1] : btns[(i + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length];
       setTab(next.dataset.tab);
@@ -2599,7 +2668,7 @@
     // theme: Settings has the three choices (dark, light, system)
     for (const b of $$('#segTheme .seg-btn')) b.addEventListener('click', () => setTheme(b.dataset.themePref));
     // style: Classic or Liquid glass, and the glass sliders (the picture follows the slider while it moves; saved on release)
-    for (const b of $$('#segStyle .seg-btn')) b.addEventListener('click', () => setStyle(b.dataset.stylePref));
+    for (const b of $$('#segStyle .seg-btn')) b.addEventListener('click', () => setStyle(b.dataset.stylePref, { smooth: true }));
     for (const rng of $$('#glassSection input[data-glass]')) {
       rng.addEventListener('input', () => {
         prefs.glass = G.clean({ ...prefs.glass, [rng.dataset.glass]: rng.value });
@@ -2958,6 +3027,12 @@
     session.on('keep', scheduleRender);
     session.on('busy', scheduleRender);
     session.on('restored', (r) => {
+      if (r && r.retrying && !(r.ok && r.modeOk !== false)) {
+        // The keyboard did not keep the settings this time, and the app will write them again in a moment (a keyboard that has only
+        // just switched on can ignore writes for a while): say nothing yet. If the last try fails too, that one is reported.
+        scheduleRender();
+        return;
+      }
       if (MO) MO.link(r && r.ok && r.modeOk !== false ? 'ok' : 'warn', r && r.ok && r.modeOk !== false ? 'Restored' : 'Check result');
       if (r && r.ok && r.modeOk !== false) {
         toast('The keyboard had lost your settings. They have been written back.', 'ok', 5000);

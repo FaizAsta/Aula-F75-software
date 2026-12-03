@@ -323,7 +323,7 @@ test('the Keys tab is in the page, its scripts load before the code that needs t
   assert.ok(at('keyassign') > at('engine') && at('keys-ui') > at('keyassign') && at('keys-ui') < at('app'));
   const app = read('src/js/app.js');
   assert.match(app, /AulaKeysUI\.create/);
-  assert.match(app, /TAB_ORDER = \['lighting', 'perkey', 'keys', 'battery', 'settings'\]/);
+  assert.match(app, /TAB_ORDER = \['lighting', 'perkey', 'keys', 'tft', 'battery', 'settings'\]/);
   // Every id the tab's script looks up exists in the page.
   const ui = read('src/js/keys-ui.js');
   for (const id of new Set([...ui.matchAll(/\$\('#(ka[A-Za-z]+|segLayer)'\)/g)].map((m) => m[1]))) assert.ok(html.includes(`id="${id}"`), `#${id} is missing from index.html`);

@@ -56,6 +56,7 @@
   :root:not(.glass) { --frost: 0.985; }
   :root:not(.glass) :is(.applybar, .toast, .sup-pop) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   :root:not(.glass) :is(.tabs, .set-nav, .group, .effect, .eff-top) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  :root:not(.glass) #maxRoot .ka-exp { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
 
 /* ---- 4c. Frosted boxes (Classic only) ----------------------------------------------------------------------------
@@ -85,12 +86,27 @@
 :where(:root:not(.glass):not(.has-picture):not(.frost)) .effect:hover:not(:disabled),
 :where(:root:not(.glass):not(.has-picture):not(.frost)) .effect[aria-checked="true"] { background: color-mix(in srgb, var(--surface-2) calc(var(--frost) * 100%), transparent); }
 
+/* The F75 Max / F75 HE screen (max-ui.js, max.css) has the same frost on all three of its pages (Lighting, Per-key, Keyboard). Its effect
+   tiles and cards are the F75's own boxes (.group, .effect, .eff-top), so the rules above already cover them; what kept them flat was
+   #maxRoot, the page they sit in. The F75's pages are .panel, whose fade-in is turned into a move above, but #maxRoot faded in with
+   max.css's `fadeIn 0.2s both`, and an opacity animation that is in effect makes its element a backdrop root, so every box inside it
+   blurred an empty backdrop. Classic now moves #maxRoot in instead of fading it (the timing is untouched). The Experimental note is the
+   one box of this screen that was not in the list above, so it joins it. Same exceptions as everywhere: not with Windows' own frosted
+   window (.frost), not with Blur off, not with "Reduce transparency". */
+@keyframes frostMax { from { transform: translateY(8px); } }
+:root:not(.glass):not(.frost) .shell[data-family="max"] #maxRoot:not([hidden]) { animation-name: frostMax; }
+:root:not(.glass):not(.frost) #maxRoot .ka-exp {
+  -webkit-backdrop-filter: blur(var(--frost-blur)) saturate(1.45) !important;
+          backdrop-filter: blur(var(--frost-blur)) saturate(1.45) !important;
+}
+
 /* Blur off (Settings > Theme > Blur, Classic only: app.js puts class "no-blur" on <html>). Every frosted surface above loses its blur, and the
    three floating ones (the Unsaved changes bar, the Support menu, the toasts) turn nearly solid, as they do for the OS's "Reduce
    transparency": without the blur, the tint alone would let the page behind show through their text. The cards, tiles and tabs keep
    their own colour, so with a picture they are see-through as they were before the blur was added. */
 :root.no-blur:not(.glass) { --frost: 0.985; }
 :root.no-blur:not(.glass) :is(.applybar, .toast, .sup-pop, .tabs, .set-nav, .group, .effect, .eff-top) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root.no-blur:not(.glass) #maxRoot .ka-exp { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 /* ---- 4d. Keyboard picture card (Classic only) --------------------------------------------------------------------
    The keyboard picture used to sit straight on the page with only a thin edge, while every card around it had a fill. It now
@@ -153,7 +169,7 @@
 
 /* The heading of the Effect page (its title, the line under it and the chips) sat straight on the page, so over a bright picture it
    washed out while the cards beside it stayed dark. It is a card of its own now (.eff-top, one wrapper in index.html): same colour,
-   edge and blur as the others. Liquid glass keeps the plain heading, so this is Classic only. */
+   edge and blur as the others. Liquid glass has its own glass card for it (css/glass.css), so this is Classic only. */
 :root:not(.glass) .eff-top { padding: 14px 16px 2px; margin-bottom: 12px; border-radius: var(--r-group); box-shadow: inset 0 0 0 1px var(--line); }
 :root.frost:not(.glass) .eff-top { background: var(--surface); } /* Windows' own frost: the same see-through colour as the cards */
 :root.has-picture:not(.glass) .eff-top { background: color-mix(in srgb, var(--surface) var(--glass), transparent); }

@@ -308,6 +308,29 @@ async function snap(page, name, opts = {}) {
   return file;
 }
 
+/** The F75 Max's Screen cover card, switched on, with a cover "playing": turns the feature on (it is off until then) and feeds the media reader a song. */
+async function playDemoSong(page) {
+  await page.click('#mxCoverOn');
+  await wait(400);
+  await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = 640;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 640, 640);
+    grad.addColorStop(0, '#ff5f6d');
+    grad.addColorStop(1, '#2b1055');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 640, 640);
+    g.fillStyle = '#ffd166';
+    g.beginPath();
+    g.arc(320, 300, 170, 0, 7);
+    g.fill();
+    window.__npEmit({ key: 'demo', title: 'Midnight City', artist: 'M83', album: 'Hurry Up, We’re Dreaming', app: 'Spotify.exe', playing: true, cover: c.toDataURL('image/png').split(',')[1] });
+  });
+  await wait(900);
+}
+
 const check = (page, what, ignore) => {
   const errs = page.errors.filter((e) => !(ignore && ignore.test(e)));
   if (errs.length) throw new Error(`${what}: the page reported errors:\n  ${errs.slice(0, 3).join('\n  ')}`);
@@ -561,25 +584,7 @@ const SHOTS = {
     const page = await open('maxscreen');
     await enter(page, /F75 Max/i);
     await wait(800);
-    await page.click('#mxCoverOn'); // the feature is off until it is turned on
-    await wait(400);
-    await page.evaluate(() => {
-      const c = document.createElement('canvas');
-      c.width = 640;
-      c.height = 640;
-      const g = c.getContext('2d');
-      const grad = g.createLinearGradient(0, 0, 640, 640);
-      grad.addColorStop(0, '#ff5f6d');
-      grad.addColorStop(1, '#2b1055');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 640, 640);
-      g.fillStyle = '#ffd166';
-      g.beginPath();
-      g.arc(320, 300, 170, 0, 7);
-      g.fill();
-      window.__npEmit({ key: 'demo', title: 'Midnight City', artist: 'M83', album: 'Hurry Up, We’re Dreaming', app: 'Spotify.exe', playing: true, cover: c.toDataURL('image/png').split(',')[1] });
-    });
-    await wait(900);
+    await playDemoSong(page);
     await page.evaluate(() => {
       const card = document.getElementById('mxCoverCard');
       if (card) card.scrollIntoView({ block: 'start' }); // the card in view, from its title down
@@ -587,6 +592,254 @@ const SHOTS = {
     await wait(400);
     await snap(page, 'max-screen');
     check(page, 'max-screen');
+    await page.ctx.close();
+  },
+
+  // The same card with the Vinyl disc style and its "Disc speed" slider. It also drives the slider the way a person does and checks what reaches
+  // the simulated screen (the stream's header holds the frame count and one delay byte per frame, in 2 ms ticks): the loop goes at 50% to begin with,
+  // a drag is ONE new upload at the end and not one per step, a speed put back to what the screen shows sends nothing, and the Square style has no slider.
+  async maxScreenVinyl() {
+    const page = await open('maxscreen');
+    await enter(page, /F75 Max/i);
+    await wait(800);
+    const ok = (c, m) => {
+      if (!c) throw new Error(m);
+    };
+    const sent = () => page.evaluate(() => window.aulaApp.max.max.display.device.chunks.length); // output reports the simulated screen has been given
+    const header = () => page.evaluate(() => {
+      const first = window.aulaApp.max.max.display.device.chunks[0]; // the first chunk starts with the stream's header
+      return { frames: first[0], ticks: [...first.slice(1, 1 + first[0])] };
+    });
+    const want = (pct) => page.evaluate((p) => window.AulaMaxScreen.vinylDelay(p) / 2, pct); // what the header byte of every frame must be
+    const forgetSent = () => page.evaluate(() => { window.aulaApp.max.max.display.device.chunks.length = 0; });
+    const hidden = () => page.evaluate(() => document.getElementById('mxCoverSpeedField').hidden);
+    const speed = () => page.evaluate(() => Number(document.getElementById('mxCoverSpeed').value));
+
+    await playDemoSong(page); // the Square style sends the still first
+    await page.waitForFunction(() => window.aulaApp.max.max.display && window.aulaApp.max.max.display.device.chunks.length >= 9, null, { timeout: 15000 });
+    ok(await hidden(), 'the Square style has no speed slider');
+    await forgetSent();
+
+    // Vinyl: the slider shows up at 50%, and the loop goes with 16 frames of 224 ms (header byte 112)
+    await page.click('#mxCoverStyle [data-cover-style="vinyl"]');
+    await page.waitForFunction(() => window.aulaApp.max.max.display.device.chunks.length >= 129, null, { timeout: 20000 });
+    await wait(500);
+    ok(!(await hidden()), 'the Vinyl style shows the speed slider');
+    ok((await speed()) === 50, `the disc starts at 50% (${await speed()})`);
+    ok((await page.textContent('#mxCoverSpeedVal')) === '50% · one turn in 3.6 s', `the value reads 50%, 3.6 s: ${await page.textContent('#mxCoverSpeedVal')}`);
+    let h = await header();
+    ok(h.frames === 16 && h.ticks.every((t) => t === 112), `the loop goes at 224 ms a frame: ${JSON.stringify(h)}`);
+    // the card with the slider is taller than the app's default window, so this picture is taken in a taller one to show all of it
+    await page.setViewportSize({ width: W, height: 1160 });
+    await wait(400);
+    await page.evaluate(() => {
+      const card = document.getElementById('mxCoverCard');
+      if (card) card.scrollIntoView({ block: 'start' });
+    });
+    await wait(500);
+    await snap(page, 'max-screen-vinyl');
+    await page.setViewportSize({ width: W, height: H });
+    await wait(300);
+
+    // a drag with the mouse, from 50% up to about 100%: nothing is sent while it moves or just after, then ONE new loop at the speed it ended on
+    await forgetSent();
+    await page.locator('#mxCoverSpeed').scrollIntoViewIfNeeded();
+    await wait(300);
+    const box = await page.locator('#mxCoverSpeed').boundingBox();
+    const th = 22; // the thumb's width (--th)
+    const at = (pct) => box.x + th / 2 + (box.width - th) * ((pct - 25) / 175);
+    const y = box.y + box.height / 2;
+    await page.mouse.move(at(50), y);
+    await page.mouse.down();
+    for (let p = 54; p <= 100; p += 6) {
+      await page.mouse.move(at(p), y, { steps: 2 });
+      await wait(30);
+      if (p === 78) {
+        await wait(1400); // the thumb held still for longer than the settle time (a person thinking with the button down): still nothing is sent
+        ok((await sent()) === 0, `nothing is sent while the thumb is held (${await sent()} chunks)`);
+      }
+    }
+    await page.mouse.up();
+    const end = await speed();
+    ok(end >= 94 && end <= 106, `the drag ended near 100% (${end}%)`);
+    ok(new RegExp(`^${end}% · one turn in [0-9.]+ s$`).test(await page.textContent('#mxCoverSpeedVal')), `the value follows the slider: ${await page.textContent('#mxCoverSpeedVal')}`);
+    await wait(350);
+    ok((await sent()) === 0, `nothing is sent right after the slider moved (${await sent()} chunks)`);
+    await page.waitForFunction(() => window.aulaApp.max.max.display.device.chunks.length >= 129, null, { timeout: 20000 });
+    await wait(1500);
+    ok((await sent()) === 129, `one upload, not one per step (${await sent()} chunks)`);
+    const ticks = await want(end);
+    h = await header();
+    ok(h.frames === 16 && h.ticks.every((t) => t === ticks), `the loop goes at the slider's speed, header byte ${ticks}: ${JSON.stringify(h)}`);
+
+    // keys: a step up and straight back is no change, so nothing goes out
+    await forgetSent();
+    await page.focus('#mxCoverSpeed');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowLeft');
+    ok((await speed()) === end, 'a step up and back is where it started');
+    await wait(2500);
+    ok((await sent()) === 0, `a speed put back to what the screen shows sends nothing (${await sent()} chunks)`);
+
+    // the slowest and the fastest the slider goes still make a loop the screen can play
+    for (const [pct, name] of [[25, 'slowest'], [200, 'fastest']]) {
+      await forgetSent();
+      await page.fill('#mxCoverSpeed', String(pct));
+      await page.dispatchEvent('#mxCoverSpeed', 'input');
+      await page.waitForFunction(() => window.aulaApp.max.max.display.device.chunks.length >= 129, null, { timeout: 20000 });
+      await wait(400);
+      h = await header();
+      const t = await want(pct);
+      ok(h.frames === 16 && h.ticks.every((x) => x === t && x >= 1 && x <= 255), `the ${name} (${pct}%) goes with header byte ${t}: ${JSON.stringify(h)}`);
+    }
+
+    // the speed is remembered, and the Square style takes the slider away again
+    const kept = await page.evaluate(() => JSON.parse(window.aulaHost.loadMemory()['aula.max.screen.v1'] || '{}').speed); // (the app's own store: the desktop app's memory)
+    ok(kept === 200, `the speed is remembered (${kept})`);
+    await page.click('#mxCoverStyle [data-cover-style="square"]');
+    await wait(400);
+    ok(await hidden(), 'the Square style takes the slider away again');
+    check(page, 'max-screen-vinyl');
+    await page.ctx.close();
+  },
+
+  // The F75 Max's TFT Editor page: a picture drawn and lettered by hand, with a second frame, as the page shows it. It also drives the editor
+  // the way a person does (drag to draw, add text, place it, add a frame, preview, upload) and fails when any of it does not work.
+  async maxEditor() {
+    const page = await open('maxscreen');
+    await enter(page, /F75 Max/i);
+    await wait(800);
+    await page.click('#tab-tft'); // the editor has its own page: the TFT Editor tab, which an F75 Max adds to the header
+    await wait(400);
+    const ok = (c, m) => {
+      if (!c) throw new Error(m);
+    };
+    const stage = page.locator('#mxEdStage');
+    await stage.scrollIntoViewIfNeeded();
+    await wait(500);
+    // Playwright scrolls the page to reach a button, so where the picture is on screen is measured again for every drag
+    const drag = async (pts) => {
+      await stage.scrollIntoViewIfNeeded();
+      const box = await stage.boundingBox();
+      const at = (x, y) => ({ x: box.x + (x / 128) * box.width, y: box.y + (y / 128) * box.height });
+      await page.mouse.move(at(...pts[0]).x, at(...pts[0]).y);
+      await page.mouse.down();
+      for (const q of pts.slice(1)) await page.mouse.move(at(...q).x, at(...q).y, { steps: 4 });
+      await page.mouse.up();
+    };
+    const lit = () => page.evaluate(() => {
+      const c = document.getElementById('mxEdStage');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] | d[i + 1] | d[i + 2]) n++;
+      return n;
+    });
+    ok((await lit()) === 0, 'the first frame starts black');
+
+    // a smile in yellow, two eyes in red
+    await page.click('#mxEdSwatches [data-hex="#ffd400"]');
+    await page.fill('#mxEdSize', '3');
+    await page.dispatchEvent('#mxEdSize', 'input');
+    await drag([[36, 78], [44, 92], [58, 100], [72, 100], [86, 92], [94, 78]]);
+    await page.click('#mxEdSwatches [data-hex="#ff2d2d"]');
+    await drag([[44, 62], [44, 72]]);
+    await drag([[84, 62], [84, 72]]);
+    const drawn = await lit();
+    ok(drawn > 400, `drawing lights pixels (${drawn})`);
+
+    // text: typed, put down, dragged, placed
+    await page.click('#mxEdTools [data-tool="text"]');
+    await page.fill('#mxEdText', 'Hiiiii');
+    await page.dispatchEvent('#mxEdText', 'input');
+    await page.click('#mxEdSwatches [data-hex="#00e5ff"]');
+    await page.click('#mxEdAddText');
+    ok(await page.evaluate(() => !document.getElementById('mxEdPlaceRow').hidden), 'placing shows Place on frame');
+    await drag([[64, 64], [64, 28]]);
+    await page.click('#mxEdPlace');
+    ok(await page.evaluate(() => document.getElementById('mxEdPlaceRow').hidden), 'placing is over');
+    const lettered = await lit();
+    ok(lettered > drawn + 300, `text adds pixels (${drawn} -> ${lettered})`);
+
+    // undo takes the text back, and the text can be put down again
+    await page.click('#mxEdUndo');
+    ok((await lit()) === drawn, 'undo takes the text off');
+    await page.click('#mxEdAddText');
+    await drag([[64, 64], [64, 28]]);
+    await page.click('#mxEdPlace');
+
+    // frame 2: a copy with a wink (the left eye closed), frame 3: blank
+    await page.click('#mxEdDup');
+    await page.click('#mxEdTools [data-tool="draw"]');
+    await page.click('#mxEdEraser');
+    await drag([[44, 58], [44, 76]]);
+    await page.click('#mxEdSwatches [data-hex="#ff2d2d"]'); // a colour puts the eraser down
+    await drag([[40, 68], [48, 68]]);
+    const thumbs = () => page.evaluate(() => [...document.querySelectorAll('#mxEdStrip canvas')].map((c) => {
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] | d[i + 1] | d[i + 2]) n++;
+      return n;
+    }));
+    const [one, two] = await thumbs();
+    ok(two > 0 && two !== one, `frame 2 is its own picture (${one} / ${two} lit)`);
+    await page.click('#mxEdAdd');
+    const frames = await page.evaluate(() => document.querySelectorAll('#mxEdStrip .mx-ed-frame').length);
+    ok(frames === 3, `three frames in the strip (${frames})`);
+    // (the picture itself shows the frame before faintly, so the frame is read from its thumbnail)
+    const thumbLit = () => page.evaluate(() => {
+      const c = document.querySelector('#mxEdStrip .mx-ed-frame[aria-pressed="true"] canvas');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] | d[i + 1] | d[i + 2]) n++;
+      return n;
+    });
+    ok((await thumbLit()) === 0, 'a new frame is black');
+    await page.click('#mxEdUndo'); // takes the new frame away again
+    ok(await page.evaluate(() => document.querySelectorAll('#mxEdStrip .mx-ed-frame').length) === 2, 'undo takes the new frame away');
+    await page.click('#mxEdStrip .mx-ed-frame:nth-child(1)');
+    await page.fill('#mxEdDelay', '300');
+    await page.dispatchEvent('#mxEdDelay', 'input');
+    await page.click('#mxEdDelayAll');
+    ok(/300 ms/.test(await page.textContent('#mxEdDelayVal')), 'the delay is shown');
+    await page.click('#mxEdGrid');
+
+    // preview, then the picture for the page
+    await page.click('#mxEdPlay');
+    await wait(900);
+    ok(await page.evaluate(() => document.getElementById('mxEditorCard').dataset.playing === '1'), 'preview plays');
+    await page.click('#mxEdPlay');
+    await page.click('#mxEdGrid');
+    // the card is taller than the app's default window, so this picture is taken in a taller one to show all of it
+    await page.setViewportSize({ width: W, height: 1340 });
+    await wait(400);
+    await page.evaluate(() => {
+      const card = document.getElementById('mxEditorCard');
+      if (card) card.scrollIntoView({ block: 'start' });
+    });
+    await wait(500);
+    await snap(page, 'max-editor');
+    await page.setViewportSize({ width: W, height: H });
+    await wait(300);
+
+    // upload: two frames go as a loop over the cable's screen interface
+    await page.click('#mxEdSend');
+    await page.waitForFunction(() => window.aulaApp.max.max.last && window.aulaApp.max.max.last.name === 'screen', null, { timeout: 15000 });
+    const last = await page.evaluate(() => ({ ok: window.aulaApp.max.max.last.ok, error: window.aulaApp.max.max.last.error }));
+    ok(last.ok, `the upload worked: ${last.error || ''}`);
+
+    // export: the GIF goes to the app's Save dialog as base64, and starts like a GIF
+    await page.evaluate(() => {
+      window.__saved = null;
+      window.aulaHost.saveFile = async (name, data, opts) => {
+        window.__saved = { name, base64: !!(opts && opts.base64), head: atob(data).slice(0, 6), bytes: atob(data).length };
+        return true;
+      };
+    });
+    await page.click('#mxEdExport');
+    await page.waitForFunction(() => window.__saved, null, { timeout: 5000 });
+    const saved = await page.evaluate(() => window.__saved);
+    ok(saved.base64 && saved.head === 'GIF89a' && saved.bytes > 100 && saved.name === 'aula-screen.gif', `export hands a GIF to the Save dialog: ${JSON.stringify(saved)}`);
+    check(page, 'max-editor');
     await page.ctx.close();
   },
 

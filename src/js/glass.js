@@ -84,7 +84,7 @@
     '.chip, .sb-chip, .stage-view, .exp-badge, .bat-bar', // pills, status chips, the battery bar
     '.effect, .hm-dev, .sp-card, .toast, .sup-pop, .sel-pop, .upd-card, .upd-bar', // cards, device tiles, the UI choice, messages, the Support menu, the dropdown menu, dialogs, the update progress bar
   ].join(', ');
-  const PANELS = '.group, .help-body, .stage, .applybar, .mx-exp'; // boxes that hold other glass controls (see the note above); the Unsaved changes bar holds Revert and Apply; the F75 Max / HE experimental note holds the Experimental pill
+  const PANELS = '.group, .help-body, .stage, .applybar, .mx-exp, .eff-top'; // boxes that hold other glass controls (see the note above); the Unsaved changes bar holds Revert and Apply; the F75 Max / HE experimental note holds the Experimental pill; the Effect heading card (.eff-top) holds the chips
   // A box is big next to its rim, so the same numbers that look right on a pill read as a thin outline on it. Panels get a
   // wider, stronger bending rim and a little more frost (they carry paragraphs of text) on top of the person's settings.
   const PANEL = { bezel: 1.6, amount: 0.6, blur: 2 };

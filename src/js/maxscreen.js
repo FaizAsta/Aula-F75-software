@@ -32,17 +32,50 @@
   const MAX_FRAMES = 255; // the firmware's limit; data past it can overwrite the keyboard's own graphics
   const DISPLAY_PAGE = 0xff68;
   const ACK = [0x01, 0x5a, 0x02]; // what every chunk is answered with
-  // The spinning-vinyl style: the disc is drawn as a loop of pictures and the keyboard plays the loop by itself (the header's
-  // frame count and per-frame delays above), so nothing is sent while it spins. 16 frames of 112 ms is one turn in 1.8 s, which
-  // is a record at 33 1/3 rpm. Every frame is 8 more chunks on the wire, so this is the knob for "smoother" against "slower to send".
-  const VINYL_FRAMES = 16;
-  const VINYL_MS = 112;
   // A custom GIF is sent the same way, as a loop. The firmware takes up to MAX_FRAMES, but every frame costs 8 chunks of upload time, so
   // a longer GIF is thinned out to this many (see planGifFrames) instead of keeping the keyboard on its progress bar for minutes.
   const GIF_MAX_FRAMES = 48;
   const MIN_DELAY_MS = 20; // the screen's delay byte is in 2 ms ticks (2 to 510 ms); under 20 ms is faster than is worth asking for
   const MAX_DELAY_MS = 510;
   const SECONDS_PER_CHUNK = 1.5 / 9; // from the stated "about 1.5 s for a still picture" (9 chunks): an estimate, not a measurement
+
+  // The spinning-vinyl style: the disc is drawn as a loop of pictures and the keyboard plays the loop by itself (the header's
+  // frame count and per-frame delays above), so nothing is sent while it spins. Every frame is 8 more chunks on the wire, so the
+  // frame count is the knob for "smoother" against "slower to send", and it stays at 16: the SPEED is only the delay of each frame.
+  //
+  // The speed is a percentage of the speed the disc first had: 16 frames of 112 ms, one turn in 1.8 s, which is 100% (a record at
+  // 33 1/3 rpm). The disc now starts at half of that (50%: 16 frames of 224 ms, one turn in 3.6 s, about 16 2/3 rpm) and the Screen
+  // cover card has a slider for it. The slowest the screen can play 16 frames is 510 ms each, so the range is 25% (7.2 s a turn) to
+  // 200% (0.9 s a turn). A changed speed is a changed upload (the delays are in the stream's header), which fingerprintFrames knows.
+  const VINYL_FRAMES = 16;
+  const VINYL_BASE_TURN_MS = 1792; // 16 frames of 112 ms: one turn at 100%
+  const VINYL_SPEED_MIN = 25;
+  const VINYL_SPEED_MAX = 200;
+  const VINYL_SPEED_DEFAULT = 50;
+
+  /** A speed from the slider or from what was saved, as a whole percentage inside the range (the default for anything that is not a number). */
+  function vinylSpeed(v) {
+    const n = Math.round(Number(v));
+    if (v === null || v === '' || !Number.isFinite(n)) return VINYL_SPEED_DEFAULT;
+    return Math.min(VINYL_SPEED_MAX, Math.max(VINYL_SPEED_MIN, n));
+  }
+
+  /** How long each of the disc's frames is shown at this speed (%), in ms, in the 2 ms ticks the screen counts in and inside what it allows. */
+  function vinylDelay(speed = VINYL_SPEED_DEFAULT, frames = VINYL_FRAMES) {
+    const ms = VINYL_BASE_TURN_MS / (vinylSpeed(speed) / 100) / frames;
+    return Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, Math.round(ms / 2) * 2));
+  }
+
+  const VINYL_MS = vinylDelay(VINYL_SPEED_DEFAULT); // the delay of a frame at the speed the disc starts with (224 ms)
+
+  /**
+   * The same loop at another speed: `loop` is { frames: [{ px, ms }], ...whatever else it carries }, the result has the same pictures
+   * with every frame shown for `ms`, and its own fingerprint (the pictures are not drawn again, which is the slow part).
+   */
+  function retimeLoop(loop, ms) {
+    const frames = loop.frames.map((f) => ({ px: f.px, ms }));
+    return { ...loop, frames, print: fingerprintFrames(frames) };
+  }
 
   /**
    * RGBA pixels (canvas ImageData order) to the screen's format: 5 bits red, 6 green, 5 blue, low byte first. Alpha is
@@ -253,5 +286,5 @@
     }
   }
 
-  return { WIDTH, HEIGHT, FRAME_BYTES, CHUNK, STREAM_HEADER, SLOT, MAX_FRAMES, DISPLAY_PAGE, ACK, VINYL_FRAMES, VINYL_MS, GIF_MAX_FRAMES, MIN_DELAY_MS, MAX_DELAY_MS, rgbaToRgb565, rgb565ToRgba, buildStream, buildStill, chunkCount, chunksFor, estimateSeconds, gifDelay, planGifFrames, isChunkAck, fingerprint, fingerprintFrames, CoverGate };
+  return { WIDTH, HEIGHT, FRAME_BYTES, CHUNK, STREAM_HEADER, SLOT, MAX_FRAMES, DISPLAY_PAGE, ACK, VINYL_FRAMES, VINYL_MS, VINYL_BASE_TURN_MS, VINYL_SPEED_MIN, VINYL_SPEED_MAX, VINYL_SPEED_DEFAULT, vinylSpeed, vinylDelay, retimeLoop, GIF_MAX_FRAMES, MIN_DELAY_MS, MAX_DELAY_MS, rgbaToRgb565, rgb565ToRgba, buildStream, buildStill, chunkCount, chunksFor, estimateSeconds, gifDelay, planGifFrames, isChunkAck, fingerprint, fingerprintFrames, CoverGate };
 });

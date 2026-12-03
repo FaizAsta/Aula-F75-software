@@ -54,10 +54,15 @@ html.glass {
 html.glass[data-theme="light"] {
   --ag-rim: inset 0 0 0 1px rgb(20 28 50 / 0.06);
 }
-html.glass :is(.group, .help-body, .mx-exp):not(.ag-panel) {
+html.glass :is(.group, .help-body, .mx-exp, .eff-top):not(.ag-panel) {
   background: color-mix(in srgb, var(--surface) 30%, transparent);
   box-shadow: var(--ag-rim), 0 10px 26px -18px rgb(0 0 0 / 0.32);
 }
+/* The Effect heading (title, line under it, chips) is a glass card here too, like Classic's: before, it sat straight on the picture, so a
+   bright or busy picture (or the tiles scrolling past) washed the text out. Same shape as the Classic card (lite.css); the glass layer
+   behind it is the same lighter panel glass as .group, from js/glass.js (PANELS). */
+html.glass .eff-top { padding: 14px 16px 2px; margin-bottom: 12px; border-radius: var(--r-group); }
+html.glass.has-picture:not([data-theme="light"]) .eff-top { --muted: #bcc2d1; --faint: #8d94a6; } /* grey text stays readable on a bright picture, as in the other cards */
 html.glass .ag-panel,
 html.glass .ag-panel:hover {
   position: relative;

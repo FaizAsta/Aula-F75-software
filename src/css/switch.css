@@ -1,0 +1,24 @@
+/* =====================================================================================================================
+   Style switch. Settings > Theme > Style: the old look dissolves into the new one, Classic to Liquid glass or back. js/app.js
+   (setStyle) starts a view transition and makes the change inside it; this file only says how the two pictures fade.
+
+   Kept out of motion.css on purpose: that layer keeps Classic's lite rules (no blur, no filter effects). The blur here lasts only the
+   0.65 s of the dissolve; nothing runs before or after it.
+
+   The curve eases out and never overshoots, so nothing bounces. Both halves use the same curve, so together they always add up to one
+   full picture (no dip, no flash). With reduced motion js/app.js does not start the transition at all; the rule at the end is the belt
+   to its braces.
+   ===================================================================================================================== */
+
+@keyframes agStyleOut { from { opacity: 1; filter: blur(0); } to { opacity: 0; filter: blur(10px); } }
+@keyframes agStyleIn { from { opacity: 0; filter: blur(10px); } to { opacity: 1; filter: blur(0); } }
+
+::view-transition-old(root) { animation: agStyleOut 0.65s cubic-bezier(0.32, 0.72, 0, 1) both; }
+::view-transition-new(root) { animation: agStyleIn 0.65s cubic-bezier(0.32, 0.72, 0, 1) both; }
+
+/* the page stays clickable while it dissolves */
+html::view-transition { pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

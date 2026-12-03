@@ -1,0 +1,192 @@
+/* =====================================================================================================================
+   Classic motion (v1.5.7). The smooth, spring-driven movement of the Liquid glass UI (glass-motion.css, glass-ios27.css),
+   brought to the Classic UI. Loaded after glass-ios27.css and before switch.css / glide.css (glide.css stays last). Every rule
+   starts with html:not(.glass) or :root:not(.glass), so Liquid glass never sees any of it, and every movement sits in
+   prefers-reduced-motion: no-preference, so a person who asked for less motion gets none of it (app.css also switches every
+   animation and transition off for them, with !important, whatever file it is in).
+   js/classic-motion.js adds html.cm-fx while it is running (Classic on, motion allowed) and does the few things CSS cannot know
+   (how fast the highlight is travelling, where a menu comes from). Without it the plain CSS below still works and the old
+   behaviour stays in place: every rule that replaces something the script takes over is gated on html.cm-fx.
+
+   What is here, and what it replaces:
+
+   springs                         one set of real damped springs for everything below                          -> 1
+   press and release               a button, tab, tile or card is pressed in under the pointer and springs back
+                                   past its size, instead of a 0.18 s squeeze (script plays it)                  -> 2, js press
+   tab pill, selector highlight    the highlight stretches along the way and squashes across while it travels,
+                                   like a drop of liquid, and swells while a finger is on the bar                -> 3, js liquid
+   pages                           a tab page, and a page of Settings, slides in from the side you are going to on a
+                                   smooth spring; the boxes rise on the same spring                              -> 4, js pages
+   menus                           the dropdown and the Support menu grow out of their button and fold back into it
+                                   (position, size and corner radius together), and their rows follow          -> 5, js menus
+   dialog                          the Software update dialog grows out of the button that opened it            -> 6, js dialog
+   window, toasts, bars, cards     the window opens with a soft zoom; toasts, the Apply bar and the message card
+                                   land on a bouncy spring; the toast stack flows into the room a toast leaves   -> 7, js toasts
+   switch and slider               the thumb of a switch and of a slider move on springs                         -> 8
+
+   Classic keeps what lite mode stands for (lite.css, motion.css):
+     - movement only: translate, scale, transform and opacity. No filter, no blur that moves, no layout (the tab pill's width
+       is the one thing that changes size, as it always did)
+     - nothing loops while the app is idle: every animation here starts from a press, a click, a menu or a page change
+     - nothing that holds a frosted box is faded. A fade (opacity below 1, a filter, a mask) turns the element into a backdrop
+       root, and the blur of every frosted box inside it would see an empty backdrop until the fade ended (lite.css, 4c). The
+       page and box entrances below only move, as lite.css already made them. The one exception is Windows' own frosted window
+       (html.frost): its boxes have no blur of their own, so its pages fade in as they always did.
+   ===================================================================================================================== */
+
+/* A registered number, so the tab pill can swell smoothly while a finger is on the bar. */
+@property --cm-pr {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+/* ------------------------------------------------------------------------------------------------- 1. springs
+   The same real damped springs as Liquid glass (glass-motion.css), sampled into linear(): SwiftUI's spring(duration:, bounce:)
+   with w = 2*pi / duration and a damping ratio of 1 - bounce. --cm-t-* is the time each one takes to settle.
+     bouncy   duration .5, bounce .30     snappy   duration .5, bounce .15     smooth   duration .5, bounce 0
+     press    response .15, damping .86   wobble   duration .5, bounce .50
+     rebound  duration .42, bounce .65    the springback after a press: lively, so even a small control visibly overshoots */
+html:not(.glass) {
+  --cm-spring-bouncy: linear(0, 0.033, 0.114, 0.224, 0.347, 0.47, 0.587, 0.693, 0.783, 0.859, 0.919, 0.965, 0.998, 1.021, 1.036, 1.043, 1.046, 1.045, 1.041, 1.037, 1.031, 1.025, 1.02, 1.015, 1.011, 1.007, 1.004, 1.002, 1, 0.999, 1);
+  --cm-t-bouncy: 0.65s;
+  --cm-spring-snappy: linear(0, 0.031, 0.108, 0.208, 0.318, 0.426, 0.529, 0.621, 0.701, 0.769, 0.826, 0.871, 0.908, 0.936, 0.958, 0.974, 0.986, 0.994, 0.999, 1.003, 1.005, 1.006, 1.006, 1.006, 1.006, 1.005, 1);
+  --cm-t-snappy: 0.56s;
+  --cm-spring-smooth: linear(0, 0.04, 0.131, 0.243, 0.358, 0.466, 0.562, 0.645, 0.715, 0.774, 0.821, 0.859, 0.89, 0.914, 0.934, 0.949, 0.96, 0.97, 0.977, 0.982, 0.986, 0.99, 0.992, 0.994, 1);
+  --cm-t-smooth: 0.6s;
+  --cm-spring-press: linear(0, 0.127, 0.362, 0.584, 0.754, 0.868, 0.938, 0.976, 0.995, 1.003, 1.005, 1.005, 1.004, 1.002, 1);
+  --cm-t-press: 0.2s;
+  --cm-spring-wobble: linear(0, 0.039, 0.14, 0.279, 0.437, 0.596, 0.745, 0.875, 0.981, 1.061, 1.117, 1.149, 1.162, 1.16, 1.146, 1.125, 1.1, 1.074, 1.049, 1.027, 1.008, 0.994, 0.983, 0.977, 0.974, 0.974, 0.975, 0.978, 0.982, 0.987, 0.991, 0.995, 1);
+  --cm-t-wobble: 0.75s;
+  --cm-spring-rebound: linear(0, 0.06, 0.214, 0.424, 0.654, 0.871, 1.055, 1.191, 1.275, 1.308, 1.298, 1.257, 1.195, 1.125, 1.056, 0.996, 0.95, 0.92, 0.906, 0.906, 0.917, 0.935, 0.956, 0.978, 0.997, 1.012, 1.023, 1.028, 1.029, 1.027, 1.022, 1.015, 1.009, 1);
+  --cm-t-rebound: 0.8s;
+}
+@supports not (transition-timing-function: linear(0, 1)) {
+  html:not(.glass) {
+    --cm-spring-bouncy: cubic-bezier(0.3, 1.4, 0.5, 1);
+    --cm-spring-snappy: cubic-bezier(0.3, 1.2, 0.5, 1);
+    --cm-spring-smooth: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --cm-spring-press: cubic-bezier(0.2, 0.9, 0.3, 1.1);
+    --cm-spring-wobble: cubic-bezier(0.3, 1.6, 0.5, 1);
+    --cm-spring-rebound: cubic-bezier(0.3, 1.7, 0.5, 1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes cmLaunch { from { transform: scale(0.955) translateY(12px); } }
+  @keyframes cmPage { from { transform: translateX(calc(var(--dx, 0px) * 2.2)) scale(0.985); } }
+  @keyframes cmPageFade { from { opacity: 0; transform: translateX(calc(var(--dx, 0px) * 2.2)) scale(0.985); } }
+  @keyframes cmRowIn { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }
+
+  /* ------------------------------------------------------------------------------------ 2. press and release
+     js/classic-motion.js presses the control in on pointer down (the scale property, on the press spring) and lets it go on
+     the rebound spring. The old CSS squeeze of :active (a transform, 0.18 s) would pile on top of it, so it steps aside while the
+     script runs. The ink ripple (motion.css) stays: it is the Classic look of a press. */
+  html.cm-fx :is(.btn, .pill-btn, .icon-btn, .win-btn, .tab-btn, .seg-btn, .effect, .hm-dev, .sp-card, .start-btn, .swatch, .ka-key, .pk-preset):active:not(:disabled) {
+    transform: none;
+  }
+
+  /* ------------------------------------------------------------------------ 3. tab pill: a drop of liquid
+     The pill and the highlight of every selector are placed with translate (not transform), because the scale property is
+     applied after transform and would stretch the distance too. js/classic-motion.js writes --lv, how fast the highlight is
+     travelling (-1..1): it stretches along the way and squashes across, then settles on the snappy spring. */
+  html:not(.glass) .tab-ind {
+    transform: none;
+    translate: var(--x, 0px) 0;
+    scale: calc((1 + abs(var(--lv, 0)) * 0.28) * var(--cm-pr)) calc((1 - abs(var(--lv, 0)) * 0.18) * var(--cm-pr));
+    transition: translate var(--cm-t-snappy) var(--cm-spring-snappy), width var(--cm-t-snappy) var(--cm-spring-snappy), --cm-pr var(--cm-t-wobble) var(--cm-spring-wobble);
+  }
+  /* a finger on the bar: the pill swells a little, as a held slider thumb does */
+  html:not(.glass) .tabs:active { --cm-pr: 1.07; }
+  /* held and dragged: it follows the pointer with no spring of its own (dragseg.js), only the swell is eased */
+  html:not(.glass) .tabs.is-dragging .tab-ind { transition: --cm-pr var(--cm-t-wobble) var(--cm-spring-wobble); }
+  html:not(.glass) .tabs.is-dragging.is-grab .tab-ind { transition: translate 0.12s var(--ease), width 0.12s var(--ease), --cm-pr var(--cm-t-wobble) var(--cm-spring-wobble); }
+
+  html:not(.glass) .seg::before {
+    transform: none;
+    translate: calc(var(--i) * (100% + 4px)) 0;
+    scale: calc(1 + abs(var(--lv, 0)) * 0.22) calc(1 - abs(var(--lv, 0)) * 0.14);
+    transition: translate var(--cm-t-snappy) var(--cm-spring-snappy), opacity 0.2s;
+  }
+  html:not(.glass) .seg.is-dragging::before { transform: none; translate: calc(var(--di, var(--i)) * (100% + 4px)) 0; transition: none; }
+  html:not(.glass) .seg.is-dragging.is-grab::before { transition: translate 0.12s var(--ease); }
+
+  /* ----------------------------------------------------------------------------------------------- 4. pages
+     --dx is +22 px when the new page lies to the right (forward) and -22 px when it lies to the left; app.js sets it on .panels
+     for the tab pages, and js/classic-motion.js on the page itself for the pages of Settings (.cm-turn, only while it is being
+     turned to, so a Settings page does not move again when its whole tab arrives). The page travels about twice the old
+     distance and settles from slightly smaller, on the smooth spring (no bounce: a page that overshoots would show its edge).
+     The selectors are as specific as the ones in lite.css (4c) that they replace, and come after them. */
+  :root:not(.glass):not(.frost) .panel:not([hidden]) { animation: cmPage var(--cm-t-smooth) var(--cm-spring-smooth) backwards; }
+  :root.frost:not(.glass) .panel:not([hidden]) { animation: cmPageFade var(--cm-t-smooth) var(--cm-spring-smooth) backwards; }
+  :root:not(.glass):not(.frost) .set-page.cm-turn:not([hidden]) { animation: cmPage var(--cm-t-smooth) var(--cm-spring-smooth) backwards; }
+  :root.frost:not(.glass) .set-page.cm-turn:not([hidden]) { animation: cmPageFade var(--cm-t-smooth) var(--cm-spring-smooth) backwards; }
+  /* A Settings page whose turn is over (js/classic-motion.js swaps .cm-turn for .cm-turned when cmPage ends) has no animation. Without
+     this rule it would fall back to the entrance of the Settings boxes (lite.css, frostRise) the moment .cm-turn went, and that one
+     starts from 14 px lower: the page jumped down and rose again right after it had settled. */
+  :root:not(.glass) .set-page.cm-turned:not([hidden]) { animation: none; }
+
+  /* The boxes of a page, the rows of a card and the keyboards of the device screen rise on the same smooth spring (their delays,
+     lengths and keyframes are untouched). */
+  :root:not(.glass) :is(.split > *, .settings > *, .entering .main) { animation-timing-function: var(--cm-spring-smooth); }
+  :root:not(.glass) .group > .field { animation-timing-function: var(--cm-spring-smooth); }
+  :root:not(.glass) .hm-list[data-enter] .hm-dev { animation-duration: var(--cm-t-bouncy); animation-timing-function: var(--cm-spring-bouncy); }
+
+  /* ----------------------------------------------------------------------------- 5. menus grow out of their button
+     The script animates the menu itself (position, size and corner radius from the button to the menu, and back); this takes
+     the old drop-in out of the way and staggers the rows in once the menu has opened. */
+  html.cm-fx :is(.sel-pop, .sup-pop) { animation: none; }
+  html.cm-fx .cm-ghost { pointer-events: none; }
+  html.cm-fx :is(.sel-item, .sup-head, .sup-item) {
+    animation: cmRowIn var(--cm-t-bouncy) var(--cm-spring-bouncy) backwards;
+    animation-delay: calc(min(var(--i, 0), 9) * 24ms + 110ms);
+  }
+  html.cm-fx .cm-ghost :is(.sel-item, .sup-head, .sup-item) { animation: none; }
+
+  /* ------------------------------------------------------------------------------ 6. the dialog grows out of its button
+     The Software update dialog. Both ways are transitions on the hidden attribute (display is switched with allow-discrete, so the
+     dialog stays on screen while it folds away): in, the card springs up from the button that opened it (--cm-ox / --cm-oy, set by
+     the script, are that button's centre inside the card); out, it goes quickly and without a bounce, as an alert does. The dimming
+     fades its colour; the card only scales and slides. */
+  html.cm-fx .upd {
+    animation: none; /* the entrance is the transition below, not fadeIn */
+    transition: display 0.34s allow-discrete, background-color 0.3s ease;
+  }
+  html.cm-fx .upd[hidden] { background-color: transparent; }
+  html.cm-fx .upd-card {
+    transform-origin: var(--cm-ox, 50%) var(--cm-oy, 50%);
+    transition: translate var(--cm-t-bouncy) var(--cm-spring-bouncy), scale var(--cm-t-bouncy) var(--cm-spring-bouncy), opacity 0.2s ease-out;
+  }
+  html.cm-fx .upd[hidden] .upd-card {
+    translate: 0 10px;
+    scale: 0.92;
+    opacity: 0; /* the card is plain (text, a bar, buttons: no frosted box inside it), so it may fade, which Liquid glass's card may not */
+    transition-duration: 0.22s;
+    transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  }
+  @starting-style {
+    html.cm-fx .upd:not([hidden]) { background-color: transparent; }
+    html.cm-fx .upd:not([hidden]) .upd-card { translate: 0 18px; scale: 0.9; opacity: 0; }
+  }
+
+  /* ------------------------------------------------------ 7. window, toasts, the Apply bar, the message card
+     The window opens with a soft zoom on the bouncy spring (it only moves). The things that land on the page (a toast, the Apply
+     bar, the card over the keyboard picture) keep their own entrance and take its length and curve from the bouncy spring. */
+  :root:not(.glass) .shell { animation: cmLaunch var(--cm-t-bouncy) var(--cm-spring-bouncy) backwards; }
+  :root:not(.glass) .toast:not(.out),
+  :root:not(.glass) .applybar:not(.leaving),
+  :root:not(.glass) .overlay-card {
+    animation-duration: var(--cm-t-bouncy);
+    animation-timing-function: var(--cm-spring-bouncy);
+  }
+
+  /* ------------------------------------------------------------------------------- 8. switch and slider
+     The thumb of a switch moves on the bouncy spring and stretches on the snappy one while it is held; the thumb of a slider
+     swells and settles on the snappy spring. */
+  :root:not(.glass) .switch i {
+    transition: transform var(--cm-t-bouncy) var(--cm-spring-bouncy), width var(--cm-t-snappy) var(--cm-spring-snappy), background 0.2s;
+  }
+  :root:not(.glass) .range::-webkit-slider-thumb {
+    transition: transform var(--cm-t-snappy) var(--cm-spring-snappy), box-shadow 0.2s;
+  }
+}

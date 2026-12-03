@@ -734,11 +734,15 @@ function registerIpc() {
     n.show();
   });
 
-  ipcMain.handle('host:save-file', async (_e, { name, text }) => {
+  // Text (a log, a backup) or, with `base64`, a file that is not text (the screen editor's GIF).
+  ipcMain.handle('host:save-file', async (_e, { name, text, base64 }) => {
     if (!win) return false;
+    const binary = typeof base64 === 'string';
+    if (binary && base64.length > 32 * 1024 * 1024) return false; // a GIF of the keyboard's screen is about a megabyte at the most
     const res = await dialog.showSaveDialog(win, { defaultPath: String(name || 'aula-export.txt') });
     if (res.canceled || !res.filePath) return false;
-    fs.writeFileSync(res.filePath, String(text ?? ''), 'utf8');
+    if (binary) fs.writeFileSync(res.filePath, Buffer.from(base64, 'base64'));
+    else fs.writeFileSync(res.filePath, String(text ?? ''), 'utf8');
     return true;
   });
   ipcMain.handle('host:open-file', async () => {

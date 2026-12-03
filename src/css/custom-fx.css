@@ -1,0 +1,16 @@
+/* Stock / Custom switch (js/custom-fx.js).
+   It sits inside the Effect block, right above the small effect pictures, and swaps those pictures for the custom ones.
+   The rest of the Lighting page (Brightness, Speed, Colour, the screen cards) is never touched.
+   The switch is a plain .seg (app.css), so Classic, Liquid glass and the drag-to-pick all treat it like the other pill controls. */
+
+.fx-source-bar {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 12px;
+}
+.fx-source-bar[hidden] { display: none; }
+.fx-source { width: 232px; max-width: 100%; }
+.fx-source .seg-btn { height: 30px; font-size: 12.5px; }
+
+/* The custom pictures are an .effects grid like the stock one; [hidden] is handled by app.css. */
+.fx-custom-list[hidden] { display: none; }

@@ -237,6 +237,9 @@
     return fx ? fx(key, t === undefined ? stillTime(mode) : t, withDefaults(st)) : null;
   }
 
+  /** Effects whose card is drawn as a rainbow across the keys (see draw): 7 Breathing, 8 Spectrum cycle, 19 Shuttle. */
+  const SPREAD = new Set([7, 8, 19]);
+
   function draw(canvas, mode, t, st) {
     const tt = t === undefined ? stillTime(mode) : t;
     const g = canvas.getContext('2d');
@@ -247,8 +250,13 @@
     const sx = (w - pad * 2) / W;
     const sy = (h - pad * 2) / H;
     const s = withDefaults(st);
+    // Cards only (st.spread): an effect that shows one colour over the whole board at a time (Spectrum Cycle, a multicolour Breathing,
+    // the Shuttle bar) is drawn as the full RGB spread across the keys, like the Colourful card, so the card does not read as one colour.
+    // The real effect and the keyboard picture (lit) are not changed by this.
+    const spread = !!s.spread && (s.colorful || mode === 8) && SPREAD.has(mode);
     for (const k of KEYS) {
-      const col = keyColor(mode, k, tt, s);
+      let col = keyColor(mode, k, tt, s);
+      if (spread && col !== OFF) col = hsv((((((k.x + k.w / 2) / W) * 300 + tt * 30) % 360) + 360) % 360, 1, clamp01(Math.max(col[0], col[1], col[2]) / 255));
       g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
       g.fillRect(pad + k.x * sx + 0.8, pad + k.y * sy + 0.8, k.w * sx - 1.6, sy - 1.6);
     }

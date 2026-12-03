@@ -274,3 +274,49 @@ test('key assignment: a layer written but never acknowledged, and applied, is no
   assert.deepEqual([...K.codeAt(kb.matrix[0], q)], [0, 0, 0, 0x04]);
   s.disconnect();
 });
+
+/** A 2.4G link that is slow right now: once `deaf` is set, the palette block is not answered (the lighting block still is). */
+class PaletteDeafKeyboard extends MockKeyboard {
+  async send(p) {
+    if (this.deaf && p[1] === P.CMD.GET_RGBTAB) {
+      this.sent.push(Uint8Array.from(p));
+      return;
+    }
+    return super.send(p);
+  }
+}
+
+test('a palette read-back that gets no answer does not turn a change that arrived into an error', async () => {
+  // The keyboard took the new effect, but the request for the palette (command 0x49) is never answered, before or after the write.
+  // That used to end in "Could not write to the keyboard: no answer to command 0x49" although the effect had changed.
+  const mock = new PaletteDeafKeyboard();
+  const s = makeSession(mock);
+  await s.connectAuto();
+  mock.deaf = true;
+  s.setEffect(5);
+  const r = await s.apply();
+  assert.equal(P.getMode(mock.led), 5, 'the keyboard is running the new effect');
+  assert.equal(r.modeOk, true);
+  assert.equal(r.ok, true, 'nothing the keyboard could be asked about came back wrong');
+  assert.ok(r.unverified.includes('rgb'), 'the palette is reported as not checked');
+  assert.equal(r.slowLink, true, 'and the reason is a slow link, not the cable');
+  assert.equal(P.getMode(s.dev0.led), 5, 'the screen shows what the keyboard holds');
+  assert.equal(s.dirty, false, 'the change is not left waiting to be applied again');
+  s.disconnect();
+});
+
+test('a lighting block that cannot be read back is still reported', async () => {
+  class LedDeafAfterWrite extends MockKeyboard {
+    async send(p) {
+      if (this.deaf && p[1] === P.CMD.GET_LED) return;
+      return super.send(p);
+    }
+  }
+  const mock = new LedDeafAfterWrite();
+  const s = makeSession(mock);
+  await s.connectAuto();
+  mock.deaf = true;
+  s.setEffect(5);
+  await assert.rejects(() => s.apply(), /no answer to command 0x44/);
+  s.disconnect();
+});

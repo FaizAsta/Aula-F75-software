@@ -327,10 +327,10 @@ test('upload: the demo keyboard sends nothing, says so, and shows the progress a
 
 const loopOf = (n, ms = S.VINYL_MS) => Array.from({ length: n }, (_, i) => ({ px: solid(i * 10, 255 - i * 10, 7), ms }));
 
-test('vinyl: the loop fits what the screen takes, and one turn is a record at 33 1/3 rpm', () => {
+test('vinyl: the loop fits what the screen takes, and one turn is half the old speed (about 3.6 s, a record at about 16 2/3 rpm)', () => {
   assert.ok(S.VINYL_FRAMES >= 2 && S.VINYL_FRAMES <= S.MAX_FRAMES);
   assert.ok(S.VINYL_MS / 2 >= 1 && S.VINYL_MS / 2 <= 255, 'the delay fits the header byte (2 ms ticks)');
-  assert.equal(S.VINYL_FRAMES * S.VINYL_MS, 1792, 'about 1.8 s for one turn');
+  assert.equal(S.VINYL_FRAMES * S.VINYL_MS, 3584, 'about 3.6 s for one turn: twice as long as the 1792 ms it was before');
 });
 
 test('vinyl: chunksFor knows the size of an upload before it is built, for a still and for a loop', () => {
@@ -355,6 +355,119 @@ test('vinyl: the loop header holds the frame count and every frame\'s delay', ()
   assert.equal(st[0], S.VINYL_FRAMES);
   for (let i = 0; i < S.VINYL_FRAMES; i++) assert.equal(st[1 + i], S.VINYL_MS / 2, `delay of frame ${i + 1}`);
   assert.equal(st[1 + S.VINYL_FRAMES], 0, 'no delay past the last frame');
+});
+
+// ------------------------------------------------------------------ the disc's speed slider
+
+test('vinyl speed: the disc starts at 50% (one turn in 3.6 s) and 100% is the speed it first had (one turn in 1.8 s)', () => {
+  assert.equal(S.VINYL_SPEED_DEFAULT, 50);
+  assert.equal(S.vinylDelay(50), 224);
+  assert.equal(S.VINYL_MS, S.vinylDelay(S.VINYL_SPEED_DEFAULT), 'the constant is the delay at the default speed');
+  assert.equal(S.vinylDelay(100), 112, 'the first speed: 16 frames of 112 ms');
+  assert.equal(S.VINYL_FRAMES * S.vinylDelay(100), S.VINYL_BASE_TURN_MS);
+  assert.equal(S.VINYL_BASE_TURN_MS, 1792);
+  assert.equal(S.VINYL_FRAMES * S.vinylDelay(50), 2 * S.VINYL_BASE_TURN_MS, 'half the speed is a turn that takes twice as long');
+  assert.equal((S.VINYL_BASE_TURN_MS / 1000).toFixed(1), '1.8', 'the hint under the slider says 1.8 s');
+});
+
+test('vinyl speed: every position of the slider is a delay the screen can play, and faster never means slower', () => {
+  let before = Infinity;
+  for (let p = S.VINYL_SPEED_MIN; p <= S.VINYL_SPEED_MAX; p++) {
+    const ms = S.vinylDelay(p);
+    assert.ok(ms >= S.MIN_DELAY_MS && ms <= S.MAX_DELAY_MS, `${p}%: ${ms} ms is inside what the screen takes`);
+    assert.equal(ms % 2, 0, `${p}%: a whole number of the screen's 2 ms ticks`);
+    assert.ok(ms / 2 >= 1 && ms / 2 <= 255, `${p}%: the header byte holds it`);
+    assert.ok(ms <= before, `${p}%: not slower than the position before it`);
+    before = ms;
+  }
+  assert.equal(S.vinylDelay(S.VINYL_SPEED_MIN), 448, 'the slowest: 7.2 s a turn');
+  assert.equal(S.vinylDelay(S.VINYL_SPEED_MAX), 56, 'the fastest: 0.9 s a turn');
+  assert.ok(S.vinylDelay(S.VINYL_SPEED_MIN) < S.MAX_DELAY_MS, 'the slowest still has room under the 510 ms limit');
+});
+
+test('vinyl speed: a value from the slider or from storage is a whole percentage inside the range, the default when it is not a number', () => {
+  assert.equal(S.vinylSpeed(75), 75);
+  assert.equal(S.vinylSpeed('80'), 80, 'a slider reports its value as text');
+  assert.equal(S.vinylSpeed(62.6), 63);
+  assert.equal(S.vinylSpeed(1), S.VINYL_SPEED_MIN);
+  assert.equal(S.vinylSpeed(9999), S.VINYL_SPEED_MAX);
+  for (const bad of [undefined, null, '', 'fast', NaN, {}]) assert.equal(S.vinylSpeed(bad), S.VINYL_SPEED_DEFAULT, `${String(bad)} gives the default`);
+  assert.equal(S.vinylDelay('x'), S.VINYL_MS, 'the delay of something that is not a speed is the default one');
+});
+
+test('vinyl speed: retimeLoop keeps the pictures, sets the delay of every frame, and gives a loop of its own fingerprint', () => {
+  const loop = { key: 'song', style: 'vinyl', frames: loopOf(5, 224), print: S.fingerprintFrames(loopOf(5, 224)) };
+  const faster = S.retimeLoop(loop, 112);
+  assert.equal(faster.frames.length, 5);
+  faster.frames.forEach((f, i) => {
+    assert.equal(f.ms, 112);
+    assert.strictEqual(f.px, loop.frames[i].px, 'the same pictures, not drawn again');
+  });
+  assert.equal(faster.key, 'song', 'what else the loop carries stays');
+  assert.deepEqual(loop.frames.map((f) => f.ms), [224, 224, 224, 224, 224], 'the loop it started from is not changed');
+  assert.notEqual(faster.print, loop.print, 'the same pictures at another speed are another upload');
+  assert.equal(faster.print, S.fingerprintFrames(loopOf(5, 112)), 'the print is the one a loop drawn at that speed has');
+  assert.equal(S.retimeLoop(faster, 224).print, loop.print, 'back to the old speed is the old upload again, so nothing is sent for it');
+  const st = S.buildStream(faster.frames);
+  for (let i = 0; i < 5; i++) assert.equal(st[1 + i], 112 / 2, `the header holds the new delay of frame ${i + 1}`);
+});
+
+test('vinyl speed: the card has a slider for it, shown for the vinyl style only, remembered, and a new speed is sent once it has stopped moving', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const ui = read('src/js/maxscreen-ui.js');
+  const css = read('src/css/max.css');
+
+  // the slider: a native range (so Classic and Liquid glass both style it), with the library's limits, inside the cover card's body
+  assert.match(ui, /id: 'mxCoverSpeed', type: 'range', min: MS\.VINYL_SPEED_MIN, max: MS\.VINYL_SPEED_MAX, step: 1, value: state\.speed, 'aria-label': 'Disc speed'/);
+  assert.match(ui, /class: 'range'/);
+  assert.match(ui, /el\('span', \{ text: 'Slower' \}\), el\('span', \{ text: 'Faster' \}\)/, 'slower on the left, faster on the right');
+  const bodySrc = ui.slice(ui.indexOf("const body = el('div'"), ui.indexOf('// ---- the custom GIF part'));
+  assert.match(bodySrc, /styleHint,\s*speedField,\s*el\('div', \{ class: 'mx-cover-row' \}/, 'the slider sits under the style switch, above the preview');
+  assert.match(ui, /speedField\.hidden = state\.style !== 'vinyl';/, 'a still square has nothing to turn');
+  assert.match(css, /\.mx-cover-speed \{/);
+
+  // remembered, and read back inside the range
+  assert.match(ui, /speed: MS\.vinylSpeed\(saved\.speed\)/);
+  assert.match(ui, /JSON\.stringify\(\{ on: state\.on, style: state\.style, speed: state\.speed,/);
+
+  // the preview follows the slider at once; the keyboard gets it when the slider has been still for a moment
+  assert.match(ui, /const SPEED_SETTLE_MS = 900;/);
+  assert.match(ui, /speedRange\.addEventListener\('input', \(\) => setSpeed\(Number\(speedRange\.value\)\)\);/);
+  assert.match(ui, /speedTimer = setTimeout\(settleSpeed, SPEED_SETTLE_MS\);/);
+  // a thumb that is still held down (someone thinking with the button pressed) is not a final speed: nothing is committed until it is let go
+  assert.match(ui, /speedRange\.addEventListener\('pointerdown', \(\) => \{\s*speedHeld = true;/);
+  assert.match(ui, /function settleSpeed\(\) \{\s*if \(speedHeld\) \{\s*speedTimer = setTimeout\(settleSpeed, SPEED_SETTLE_MS\);\s*return;\s*\}\s*commitSpeed\(\);/, 'held: wait and count again');
+  assert.match(ui, /const letGoSpeed = \(\) => \{\s*if \(!speedHeld\) return;\s*speedHeld = false;\s*if \(speedTimer\) armSpeed\(\);/, 'let go: the count starts now');
+  assert.match(ui, /window\.addEventListener\('pointerup', letGoSpeed, true\);\s*window\.addEventListener\('pointercancel', letGoSpeed, true\);/);
+  assert.match(ui, /window\.removeEventListener\('pointerup', letGoSpeed, true\);\s*window\.removeEventListener\('pointercancel', letGoSpeed, true\);\s*speedHeld = false;/, 'the listeners go when the card does');
+  assert.match(ui, /const ms = MS\.vinylDelay\(state\.speed\);\s*if \(spinTimer && spinFor === f\.print && spinMs === ms\) return;/, 'the preview turns at the slider\'s speed');
+  assert.match(ui, /if \(!sameLoop\) spinIdx = 0;/, 'a new speed does not start the turn again');
+  assert.match(ui, /const re = MS\.retimeLoop\(f, ms\);[\s\S]*?gate\.offer\(re\.print, Date\.now\(\)\);\s*\}\s*tick\(\);/, 'the loop at the new speed goes through the usual gate');
+
+  // nothing is sent while the slider is moving (it would go at the old speed): the one-second timer, "Send now" and a new song all respect that
+  assert.match(ui, /function tick\(\) \{\s*if \(!state\.on \|\| state\.sending \|\| max\.busy \|\| speedTimer\) return render\(\);/);
+  assert.match(ui, /async function send\(manual\) \{\s*if \(speedTimer\) commitSpeed\(\);/, 'Send now takes the new speed with it');
+  assert.match(ui, /const f = await buildFrame\(style, info\.cover\);/, 'a new song is drawn at the slider\'s speed');
+  assert.match(ui, /async function buildFrame\(style, cover\) \{\s*if \(style !== 'vinyl'\) return coverToFrame\(cover\);\s*const f = await coverToVinylFrames\(cover, \{ ms: MS\.vinylDelay\(state\.speed\) \}\);/);
+  assert.match(ui, /return f\.frames\[0\]\.ms === ms \? f : MS\.retimeLoop\(f, ms\);/, 'a slider that moved while the cover was drawn is allowed for');
+
+  // a timer never outlives what it was for
+  const stopSrc = ui.slice(ui.indexOf('function stopReading()'), ui.indexOf('function setOn('));
+  assert.match(stopSrc, /clearTimeout\(speedTimer\);[^\n]*\n\s*speedTimer = 0;/);
+  const styleSrc = ui.slice(ui.indexOf('function setStyle(id)'), ui.indexOf('// ---- life'));
+  assert.match(styleSrc, /clearTimeout\(speedTimer\);[^\n]*\n\s*speedTimer = 0;/);
+});
+
+test('vinyl speed: the new words are translated into Russian and Arabic', () => {
+  const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8');
+  for (const lang of ['ru', 'ar']) {
+    const src = read(`src/js/i18n-${lang}.js`);
+    for (const key of ['"Disc speed"', '"Slower"', '"Faster"', '"{#n}% · one turn in {s} s"', '"A new speed is sent to the keyboard again a moment after you let go. 100% is the speed the disc first had, one turn in 1.8 s."']) {
+      assert.ok(src.includes(`  ${key}:`), `${lang} has ${key}`);
+    }
+  }
 });
 
 test('upload: a loop goes as begin, a header with ITS chunk count, every chunk acknowledged, commit; the keyboard got exactly the stream', async () => {
@@ -572,7 +685,7 @@ test('now playing: stop ends the reader, a reader that dies is restarted a few t
 
 // ------------------------------------------------------------------ where the cards are
 
-test('both screen cards are on the Lighting page, each under the column it belongs to; the Keyboard page has none', () => {
+test('both screen cards are on the Lighting page, each under the column it belongs to; the Keyboard page has none (the screen editor has its own page)', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
@@ -594,6 +707,8 @@ test('both screen cards are on the Lighting page, each under the column it belon
   assert.match(ui, /el\('div', \{ class: 'mx-col' \}, effectsBlock, screenCard\.gifNode\)/);
   assert.match(ui, /el\('div', \{ class: 'mx-col' \}, controlsGroup, screenCard\.coverNode\)/);
   assert.match(ui, /: el\('div', \{ class: 'split' \}, effectsBlock, controlsGroup\)\);/, 'every other keyboard keeps the two plain columns');
+  const lightingSrc = ui.slice(ui.indexOf("const lighting = el('div', { id: 'mxLighting' }"), ui.indexOf('// ---- TFT Editor'));
+  assert.doesNotMatch(lightingSrc, /screenEditor/, 'the screen editor has left the Lighting page for the TFT Editor page');
 
   // Keyboard: no screen card any more
   const kb = ui.slice(ui.indexOf('function buildSettingsPage()'), ui.indexOf('function buildInfoPage()'));
