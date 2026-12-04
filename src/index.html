@@ -45,9 +45,15 @@
   <video class="app-bg app-bg-video" id="appBgVideo" muted loop playsinline preload="auto" tabindex="-1" disablepictureinpicture disableremoteplayback aria-hidden="true" hidden></video>
 
   <header class="top">
-    <div class="brand" id="brand" role="button" tabindex="0" title="Devices">
-      <img src="../assets/icon.png" alt="" width="22" height="22">
-      <span>Aula Control</span>
+    <div class="brand-wrap">
+      <div class="brand" id="brand" role="button" tabindex="0" title="Devices">
+        <img src="../assets/icon.png" alt="" width="22" height="22">
+        <span>Aula Control</span>
+      </div>
+      <button class="pill-btn warn-btn" id="repoWarnBtn" type="button" aria-haspopup="dialog" aria-controls="repoWarn" title="Important notice about updates">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2 2.8 19.6h18.4L12 4.2z"/><path d="M12 10v4.4M12 17.2v.1"/></svg>
+        <span>Notice</span>
+      </button>
     </div>
 
     <nav class="tabs" role="tablist" aria-label="Sections">
@@ -852,6 +858,25 @@
     </div>
   </div>
 
+  <div class="upd" id="repoWarn" hidden role="dialog" aria-modal="true" aria-labelledby="repoWarnTitle">
+    <div class="upd-card">
+      <div class="upd-head">
+        <h2 id="repoWarnTitle">Update notice</h2>
+        <p class="upd-sub">We are going to rename the github.com repository from Aula-F75-software to Aula-Control.</p>
+      </div>
+      <div class="upd-body">
+        <div class="upd-notes">
+          <p>Because of this, automatic updates may break.</p>
+          <p>If you want to download the latest version, you will have to download that one version manually. After that, updates will be automatic again.</p>
+          <p>For now the repository keeps its old link. In a few days it will change to the new one.</p>
+          <div class="notice-link"><span>Now:</span><button class="link-btn" type="button" data-link="repo-current">github.com/FaizAsta/Aula-F75-software</button></div>
+          <div class="notice-link"><span>In a few days:</span><button class="link-btn" type="button" data-link="repo-new">github.com/FaizAsta/Aula-Control</button></div>
+        </div>
+      </div>
+      <div class="upd-actions"><button class="upd-act upd-main" id="repoWarnOk" type="button">Got it</button></div>
+    </div>
+  </div>
+
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 </div>
 
@@ -894,6 +919,7 @@
 <script src="js/support.js"></script>
 <script src="js/select.js"></script>
 <script src="js/whatsnew-ui.js"></script>
+<script src="js/repo-notice.js"></script>
 <script src="js/glass-motion.js"></script>
 <script src="js/glass-ios27.js"></script>
 <script src="js/classic-motion.js"></script>

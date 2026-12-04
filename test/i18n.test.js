@@ -75,7 +75,7 @@ test('every text in index.html has a Russian and an Arabic translation', () => {
   for (const m of page.matchAll(/>([^<>]+)</g)) found.add(m[1].replace(/\s+/g, ' ').trim());
   for (const m of page.matchAll(/\s(?:title|aria-label|placeholder|alt)="([^"]+)"/g)) found.add(m[1].replace(/\s+/g, ' ').trim());
   // Names, symbols and words that are the same in every language.
-  const same = new Set(['Aula Control', 'AULA', 'FN1', 'Bluetooth', 'Discord', 'GitHub', '#RRGGBB', 'English', 'Русский', 'العربية', 'F75', 'F87', 'Tab', 'Esc', 'CONTROL']);
+  const same = new Set(['Aula Control', 'AULA', 'FN1', 'Bluetooth', 'Discord', 'GitHub', '#RRGGBB', 'English', 'Русский', 'العربية', 'F75', 'F87', 'Tab', 'Esc', 'CONTROL', 'github.com/FaizAsta/Aula-F75-software', 'github.com/FaizAsta/Aula-Control']);
   const missing = { ru: [], ar: [] };
   for (const code of ['ru', 'ar']) {
     const { I } = load(code);

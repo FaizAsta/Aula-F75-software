@@ -8,7 +8,7 @@
  *   f75     black case, navy caps with black modifiers, yellow Esc / Enter / arrows / space, orange legends, round metal knob
  *   f75pro  silver case, light caps, blue-sided Esc / Enter / arrows, larger metal knob
  *   f87     black case, navy caps with black modifiers, yellow Esc / Enter / arrows / space, yellow legends, the AULA name on a black glass panel with its light bar right of Enter, no knob (TKL) (the colours of the real board)
- *   max     white case, white caps with sky-blue print, blue modifiers, purple Esc / Enter / arrows / space, silver knob and a small TFT screen (the colours of the real board)
+ *   max     black case, caps graded from light grey (top row) to black (bottom row), round knob with a thin metal ring and a small TFT screen (the colours of the real board)
  *   f75he   black case, white caps with grey modifiers, darker grey F5-F8, black Esc / Enter / arrows / space, round metal knob (the colours of the real board)
  *
  * Positions are in key units (1u = one key) measured from the top-left corner of the key block, the same space layout.js
@@ -110,41 +110,60 @@
       usb: true,
     },
 
-    // ---------------------------------------------------------------- AULA F75 Max: white case, white caps with sky-blue print, blue modifiers, purple Esc / Enter / arrows / space (the colours of the real board)
-    // Pictured from photos of the white / blue / purple F75 Max: a white case, white letter caps printed in sky blue, steel-blue
-    // modifiers, navigation column and F5-F8, lilac Esc / Enter / arrows / space (their print is white), a nearly square colour
-    // screen right of F12 and a silver knob with a white top beside it. The key names are the ones the preview prints (layout.js: 'Del', 'PgUp', 'Caps', 'Shift' ...).
+    // ---------------------------------------------------------------- AULA F75 Max: black case, caps graded from light grey (top rows) to black (bottom row) (the colours of the real board)
+    // Pictured from photos of the black / grey-to-black F75 Max: a black case, a keycap set that steps down a shade every row (light
+    // grey Esc and function row, then the number row, then Tab / Q..., Caps / A..., Shift / Z... and a near-black bottom row), each cap
+    // a little lighter at its top than at its bottom, a nearly square colour screen right of F12 and a round knob with a thin metal
+    // ring and a black top beside it. The key names are the ones the preview prints (layout.js: 'Del', 'PgUp', 'Caps', 'Shift' ...).
     max: {
       id: 'max',
-      colourway: 'White, blue and purple',
-      case: { top: '#f5f4f7', bottom: '#d1d1d9', edge: 'rgba(255,255,255,0.85)', shine: 'rgba(255,255,255,0.35)' },
-      plate: { fill: '#111218', edge: 'rgba(255,255,255,0.14)' },
-      slot: '#050508',
+      colourway: 'Black, grey and black fade',
+      case: { top: '#232428', bottom: '#0e0f11', edge: 'rgba(255,255,255,0.12)', shine: 'rgba(255,255,255,0.04)' },
+      plate: { fill: '#0a0a0c', edge: 'rgba(255,255,255,0.08)' },
+      slot: '#040405',
       // `keepFace`: the lighting never changes the colour of a cap (face, print): the light shows only under and round the keys, as on the F75
-      cap: { face: ['#f9f7fc', '#eeedf5'], body: ['#e0dfea', '#c2c5d6'], legend: '#4fb6ee', lit: 0, keepFace: true },
+      cap: { face: ['#9b9b9e', '#767679'], body: ['#78787b', '#4d4d50'], legend: '#1b1c1f', lit: 0, keepFace: true },
       accents: {
-        // an accent cap is coloured all over; its print is white
-        blue: {
-          face: ['#a3bee9', '#93afe0'], body: ['#7f9fd5', '#5a7bb3'], legend: '#ffffff',
-          keys: ['F5', 'F6', 'F7', 'F8', 'Backspace', 'Del', 'Tab', 'PgUp', 'Caps', 'PgDn', 'Shift', 'End', 'Ctrl', 'Win', 'Alt', 'Fn'],
+        // every cap is graded: its row decides its shade (g1 the top row ... g6 the bottom row); the print is dark on the light caps and light on the dark ones
+        g1: {
+          face: ['#c4c4c6', '#a6a6a9'], body: ['#9d9da0', '#6f6f72'], legend: '#1b1c1f',
+          keys: ['Esc', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'],
         },
-        purple: { face: ['#ab9fe4', '#9c90d9'], body: ['#8c81c8', '#7165b0'], legend: '#ffffff', keys: ['Esc', 'Enter', 'Up', 'Left', 'Down', 'Right', 'Space'] },
+        g2: {
+          face: ['#b3b3b6', '#939396'], body: ['#8b8b8e', '#5f5f62'], legend: '#1b1c1f',
+          keys: ['`', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 'Backspace', 'Del'],
+        },
+        g3: {
+          face: ['#9d9da0', '#79797c'], body: ['#78787b', '#4e4e51'], legend: '#1b1c1f',
+          keys: ['Tab', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '[', ']', '\\', 'PgUp'],
+        },
+        g4: {
+          face: ['#7d7d80', '#535356'], body: ['#5d5d60', '#38383b'], legend: '#ececef',
+          keys: ['Caps', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';', "'", 'Enter', 'PgDn'],
+        },
+        g5: {
+          face: ['#58585c', '#35353a'], body: ['#424246', '#25252a'], legend: '#f0f0f2',
+          keys: ['Shift', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/', 'Up', 'End'],
+        },
+        g6: {
+          face: ['#3c3c40', '#1c1c20'], body: ['#2d2d31', '#141417'], legend: '#f0f0f2',
+          keys: ['Ctrl', 'Win', 'Alt', 'Space', 'Fn', 'Left', 'Down', 'Right'],
+        },
       },
-      // `faceR`: the white top of the knob, as a fraction of its radius (the silver ring is wide and slopes down to it); `dot`: no marker on it.
-      knob: { r: 0.52, ring: ['#f4f5f8', '#aeb3bc', '#6a707a', '#d9dce2'], face: '#e3e3e9', dent: 'rgba(255,255,255,0.12)', x: 15.5, y: 0.5, faceR: 0.6, dish: true, dot: false },
-      // The colour screen sits between F12 and the knob. On the real board it is almost square, in a white panel that is level with the case.
+      // `faceR`: the black top of the knob, as a fraction of its radius (a thin metal ring round a wide flat top); `dot`: no marker on it.
+      knob: { r: 0.52, ring: ['#eef0f3', '#a3a9b2', '#4e535b', '#cfd3d9'], face: '#0b0b0d', dent: 'rgba(255,255,255,0.07)', x: 15.5, y: 0.5, faceR: 0.8, dish: true, dot: false },
+      // The colour screen sits between F12 and the knob. On the real board it is almost square, in a black panel that is level with the case.
       screen: { x: 13.5, y: 0.02, w: 1.0, h: 0.96, ui: { date: '12/02', battery: 91, time: '16:26:21', mode: 'WIN', link: 'BT' } },
       // The case-coloured panel the screen and the knob stand in (the plate does not run under them): from x to the right edge, down to y.
       island: { x: 13.08, y: 1.0 },
-      // the caps nearly touch and the dark plate shows only as a thin line round the key block (render.py: capGap, wellPad, wellR); the white of the case does the framing
+      // the caps nearly touch and the dark plate shows only as a thin line round the key block (render.py: capGap, wellPad, wellR)
       capGap: 0.022, wellPad: 0.05, wellR: 0.12,
-      // and the white gap in the bottom row, between Fn and the arrow keys (x 12.5 to 13): case material down to the bottom rim, a thin dark line each side
+      // and the gap in the bottom row, between Fn and the arrow keys: case material down to the bottom rim, a thin dark line each side
       panels: [{ x: 12.54, y: 5.03, w: 0.42, h: 1.0, r: 0.05, toRim: true }],
       indicators: [{ kind: 'dot', x: -0.26, key: 'Caps' }],
       usb: true,
-      usbAt: 4.95, // the real board has a small pale tab on the back edge, left of centre (render.py), not a dark notch in the middle
-      usbInk: '#d9d4f2',
-      exposure: 0.87, // how bright render.py picks the picture up: a white board matches its photos at this level
+      usbAt: 4.95, // the real board has a small tab on the back edge, left of centre (render.py), not a notch in the middle
+      usbInk: '#3a3b40',
     },
 
     // ---------------------------------------------------------------- AULA F75 HE: black case, white and grey caps, round knob (the colours of the real board)

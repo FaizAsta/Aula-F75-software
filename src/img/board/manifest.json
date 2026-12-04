@@ -197,59 +197,74 @@
   },
   "max": {
    "caps": {
-    "1|purple": {
-     "file": "cap-max-1-purple.webp",
+    "1|g1": {
+     "file": "cap-max-1-g1.webp",
      "w": 288,
      "h": 288
     },
-    "1|-": {
-     "file": "cap-max-1--.webp",
+    "1|g2": {
+     "file": "cap-max-1-g2.webp",
      "w": 288,
      "h": 288
     },
-    "1|blue": {
-     "file": "cap-max-1-blue.webp",
-     "w": 288,
-     "h": 288
-    },
-    "2|blue": {
-     "file": "cap-max-2-blue.webp",
+    "2|g2": {
+     "file": "cap-max-2-g2.webp",
      "w": 480,
      "h": 288
     },
-    "1.5|blue": {
-     "file": "cap-max-1.5-blue.webp",
+    "1.5|g3": {
+     "file": "cap-max-1.5-g3.webp",
      "w": 384,
      "h": 288
     },
-    "1.5|-": {
-     "file": "cap-max-1.5--.webp",
-     "w": 384,
+    "1|g3": {
+     "file": "cap-max-1-g3.webp",
+     "w": 288,
      "h": 288
     },
-    "1.75|blue": {
-     "file": "cap-max-1.75-blue.webp",
+    "1.75|g4": {
+     "file": "cap-max-1.75-g4.webp",
      "w": 432,
      "h": 288
     },
-    "2.25|purple": {
-     "file": "cap-max-2.25-purple.webp",
+    "1|g4": {
+     "file": "cap-max-1-g4.webp",
+     "w": 288,
+     "h": 288
+    },
+    "2.25|g4": {
+     "file": "cap-max-2.25-g4.webp",
      "w": 528,
      "h": 288
     },
-    "2.25|blue": {
-     "file": "cap-max-2.25-blue.webp",
+    "2.25|g5": {
+     "file": "cap-max-2.25-g5.webp",
      "w": 528,
      "h": 288
     },
-    "1.25|blue": {
-     "file": "cap-max-1.25-blue.webp",
+    "1|g5": {
+     "file": "cap-max-1-g5.webp",
+     "w": 288,
+     "h": 288
+    },
+    "1.75|g5": {
+     "file": "cap-max-1.75-g5.webp",
+     "w": 432,
+     "h": 288
+    },
+    "1.25|g6": {
+     "file": "cap-max-1.25-g6.webp",
      "w": 336,
      "h": 288
     },
-    "6.25|purple": {
-     "file": "cap-max-6.25-purple.webp",
+    "6.25|g6": {
+     "file": "cap-max-6.25-g6.webp",
      "w": 1296,
+     "h": 288
+    },
+    "1|g6": {
+     "file": "cap-max-1-g6.webp",
+     "w": 288,
      "h": 288
     }
    },
@@ -537,59 +552,74 @@
    },
    "max": {
     "caps": {
-     "1|purple": {
-      "file": "cap-max-1-purple@144.webp",
+     "1|g1": {
+      "file": "cap-max-1-g1@144.webp",
       "w": 216,
       "h": 216
      },
-     "1|-": {
-      "file": "cap-max-1--@144.webp",
+     "1|g2": {
+      "file": "cap-max-1-g2@144.webp",
       "w": 216,
       "h": 216
      },
-     "1|blue": {
-      "file": "cap-max-1-blue@144.webp",
-      "w": 216,
-      "h": 216
-     },
-     "2|blue": {
-      "file": "cap-max-2-blue@144.webp",
+     "2|g2": {
+      "file": "cap-max-2-g2@144.webp",
       "w": 360,
       "h": 216
      },
-     "1.5|blue": {
-      "file": "cap-max-1.5-blue@144.webp",
+     "1.5|g3": {
+      "file": "cap-max-1.5-g3@144.webp",
       "w": 288,
       "h": 216
      },
-     "1.5|-": {
-      "file": "cap-max-1.5--@144.webp",
-      "w": 288,
+     "1|g3": {
+      "file": "cap-max-1-g3@144.webp",
+      "w": 216,
       "h": 216
      },
-     "1.75|blue": {
-      "file": "cap-max-1.75-blue@144.webp",
+     "1.75|g4": {
+      "file": "cap-max-1.75-g4@144.webp",
       "w": 324,
       "h": 216
      },
-     "2.25|purple": {
-      "file": "cap-max-2.25-purple@144.webp",
+     "1|g4": {
+      "file": "cap-max-1-g4@144.webp",
+      "w": 216,
+      "h": 216
+     },
+     "2.25|g4": {
+      "file": "cap-max-2.25-g4@144.webp",
       "w": 396,
       "h": 216
      },
-     "2.25|blue": {
-      "file": "cap-max-2.25-blue@144.webp",
+     "2.25|g5": {
+      "file": "cap-max-2.25-g5@144.webp",
       "w": 396,
       "h": 216
      },
-     "1.25|blue": {
-      "file": "cap-max-1.25-blue@144.webp",
+     "1|g5": {
+      "file": "cap-max-1-g5@144.webp",
+      "w": 216,
+      "h": 216
+     },
+     "1.75|g5": {
+      "file": "cap-max-1.75-g5@144.webp",
+      "w": 324,
+      "h": 216
+     },
+     "1.25|g6": {
+      "file": "cap-max-1.25-g6@144.webp",
       "w": 252,
       "h": 216
      },
-     "6.25|purple": {
-      "file": "cap-max-6.25-purple@144.webp",
+     "6.25|g6": {
+      "file": "cap-max-6.25-g6@144.webp",
       "w": 972,
+      "h": 216
+     },
+     "1|g6": {
+      "file": "cap-max-1-g6@144.webp",
+      "w": 216,
       "h": 216
      }
     },
@@ -869,59 +899,74 @@
    },
    "max": {
     "caps": {
-     "1|purple": {
-      "file": "cap-max-1-purple@108.webp",
+     "1|g1": {
+      "file": "cap-max-1-g1@108.webp",
       "w": 162,
       "h": 162
      },
-     "1|-": {
-      "file": "cap-max-1--@108.webp",
+     "1|g2": {
+      "file": "cap-max-1-g2@108.webp",
       "w": 162,
       "h": 162
      },
-     "1|blue": {
-      "file": "cap-max-1-blue@108.webp",
-      "w": 162,
-      "h": 162
-     },
-     "2|blue": {
-      "file": "cap-max-2-blue@108.webp",
+     "2|g2": {
+      "file": "cap-max-2-g2@108.webp",
       "w": 270,
       "h": 162
      },
-     "1.5|blue": {
-      "file": "cap-max-1.5-blue@108.webp",
+     "1.5|g3": {
+      "file": "cap-max-1.5-g3@108.webp",
       "w": 216,
       "h": 162
      },
-     "1.5|-": {
-      "file": "cap-max-1.5--@108.webp",
-      "w": 216,
+     "1|g3": {
+      "file": "cap-max-1-g3@108.webp",
+      "w": 162,
       "h": 162
      },
-     "1.75|blue": {
-      "file": "cap-max-1.75-blue@108.webp",
+     "1.75|g4": {
+      "file": "cap-max-1.75-g4@108.webp",
       "w": 243,
       "h": 162
      },
-     "2.25|purple": {
-      "file": "cap-max-2.25-purple@108.webp",
+     "1|g4": {
+      "file": "cap-max-1-g4@108.webp",
+      "w": 162,
+      "h": 162
+     },
+     "2.25|g4": {
+      "file": "cap-max-2.25-g4@108.webp",
       "w": 297,
       "h": 162
      },
-     "2.25|blue": {
-      "file": "cap-max-2.25-blue@108.webp",
+     "2.25|g5": {
+      "file": "cap-max-2.25-g5@108.webp",
       "w": 297,
       "h": 162
      },
-     "1.25|blue": {
-      "file": "cap-max-1.25-blue@108.webp",
+     "1|g5": {
+      "file": "cap-max-1-g5@108.webp",
+      "w": 162,
+      "h": 162
+     },
+     "1.75|g5": {
+      "file": "cap-max-1.75-g5@108.webp",
+      "w": 243,
+      "h": 162
+     },
+     "1.25|g6": {
+      "file": "cap-max-1.25-g6@108.webp",
       "w": 189,
       "h": 162
      },
-     "6.25|purple": {
-      "file": "cap-max-6.25-purple@108.webp",
+     "6.25|g6": {
+      "file": "cap-max-6.25-g6@108.webp",
       "w": 729,
+      "h": 162
+     },
+     "1|g6": {
+      "file": "cap-max-1-g6@108.webp",
+      "w": 162,
       "h": 162
      }
     },
@@ -1201,59 +1246,74 @@
    },
    "max": {
     "caps": {
-     "1|purple": {
-      "file": "cap-max-1-purple@81.webp",
+     "1|g1": {
+      "file": "cap-max-1-g1@81.webp",
       "w": 122,
       "h": 122
      },
-     "1|-": {
-      "file": "cap-max-1--@81.webp",
+     "1|g2": {
+      "file": "cap-max-1-g2@81.webp",
       "w": 122,
       "h": 122
      },
-     "1|blue": {
-      "file": "cap-max-1-blue@81.webp",
-      "w": 122,
-      "h": 122
-     },
-     "2|blue": {
-      "file": "cap-max-2-blue@81.webp",
+     "2|g2": {
+      "file": "cap-max-2-g2@81.webp",
       "w": 202,
       "h": 122
      },
-     "1.5|blue": {
-      "file": "cap-max-1.5-blue@81.webp",
+     "1.5|g3": {
+      "file": "cap-max-1.5-g3@81.webp",
       "w": 162,
       "h": 122
      },
-     "1.5|-": {
-      "file": "cap-max-1.5--@81.webp",
-      "w": 162,
+     "1|g3": {
+      "file": "cap-max-1-g3@81.webp",
+      "w": 122,
       "h": 122
      },
-     "1.75|blue": {
-      "file": "cap-max-1.75-blue@81.webp",
+     "1.75|g4": {
+      "file": "cap-max-1.75-g4@81.webp",
       "w": 182,
       "h": 122
      },
-     "2.25|purple": {
-      "file": "cap-max-2.25-purple@81.webp",
+     "1|g4": {
+      "file": "cap-max-1-g4@81.webp",
+      "w": 122,
+      "h": 122
+     },
+     "2.25|g4": {
+      "file": "cap-max-2.25-g4@81.webp",
       "w": 223,
       "h": 122
      },
-     "2.25|blue": {
-      "file": "cap-max-2.25-blue@81.webp",
+     "2.25|g5": {
+      "file": "cap-max-2.25-g5@81.webp",
       "w": 223,
       "h": 122
      },
-     "1.25|blue": {
-      "file": "cap-max-1.25-blue@81.webp",
+     "1|g5": {
+      "file": "cap-max-1-g5@81.webp",
+      "w": 122,
+      "h": 122
+     },
+     "1.75|g5": {
+      "file": "cap-max-1.75-g5@81.webp",
+      "w": 182,
+      "h": 122
+     },
+     "1.25|g6": {
+      "file": "cap-max-1.25-g6@81.webp",
       "w": 142,
       "h": 122
      },
-     "6.25|purple": {
-      "file": "cap-max-6.25-purple@81.webp",
+     "6.25|g6": {
+      "file": "cap-max-6.25-g6@81.webp",
       "w": 547,
+      "h": 122
+     },
+     "1|g6": {
+      "file": "cap-max-1-g6@81.webp",
+      "w": 122,
       "h": 122
      }
     },
@@ -1533,59 +1593,74 @@
    },
    "max": {
     "caps": {
-     "1|purple": {
-      "file": "cap-max-1-purple@61.webp",
+     "1|g1": {
+      "file": "cap-max-1-g1@61.webp",
       "w": 92,
       "h": 92
      },
-     "1|-": {
-      "file": "cap-max-1--@61.webp",
+     "1|g2": {
+      "file": "cap-max-1-g2@61.webp",
       "w": 92,
       "h": 92
      },
-     "1|blue": {
-      "file": "cap-max-1-blue@61.webp",
-      "w": 92,
-      "h": 92
-     },
-     "2|blue": {
-      "file": "cap-max-2-blue@61.webp",
+     "2|g2": {
+      "file": "cap-max-2-g2@61.webp",
       "w": 152,
       "h": 92
      },
-     "1.5|blue": {
-      "file": "cap-max-1.5-blue@61.webp",
+     "1.5|g3": {
+      "file": "cap-max-1.5-g3@61.webp",
       "w": 122,
       "h": 92
      },
-     "1.5|-": {
-      "file": "cap-max-1.5--@61.webp",
-      "w": 122,
+     "1|g3": {
+      "file": "cap-max-1-g3@61.webp",
+      "w": 92,
       "h": 92
      },
-     "1.75|blue": {
-      "file": "cap-max-1.75-blue@61.webp",
+     "1.75|g4": {
+      "file": "cap-max-1.75-g4@61.webp",
       "w": 137,
       "h": 92
      },
-     "2.25|purple": {
-      "file": "cap-max-2.25-purple@61.webp",
+     "1|g4": {
+      "file": "cap-max-1-g4@61.webp",
+      "w": 92,
+      "h": 92
+     },
+     "2.25|g4": {
+      "file": "cap-max-2.25-g4@61.webp",
       "w": 168,
       "h": 92
      },
-     "2.25|blue": {
-      "file": "cap-max-2.25-blue@61.webp",
+     "2.25|g5": {
+      "file": "cap-max-2.25-g5@61.webp",
       "w": 168,
       "h": 92
      },
-     "1.25|blue": {
-      "file": "cap-max-1.25-blue@61.webp",
+     "1|g5": {
+      "file": "cap-max-1-g5@61.webp",
+      "w": 92,
+      "h": 92
+     },
+     "1.75|g5": {
+      "file": "cap-max-1.75-g5@61.webp",
+      "w": 137,
+      "h": 92
+     },
+     "1.25|g6": {
+      "file": "cap-max-1.25-g6@61.webp",
       "w": 107,
       "h": 92
      },
-     "6.25|purple": {
-      "file": "cap-max-6.25-purple@61.webp",
+     "6.25|g6": {
+      "file": "cap-max-6.25-g6@61.webp",
       "w": 412,
+      "h": 92
+     },
+     "1|g6": {
+      "file": "cap-max-1-g6@61.webp",
+      "w": 92,
       "h": 92
      }
     },
@@ -1865,59 +1940,74 @@
    },
    "max": {
     "caps": {
-     "1|purple": {
-      "file": "cap-max-1-purple@46.webp",
+     "1|g1": {
+      "file": "cap-max-1-g1@46.webp",
       "w": 69,
       "h": 69
      },
-     "1|-": {
-      "file": "cap-max-1--@46.webp",
+     "1|g2": {
+      "file": "cap-max-1-g2@46.webp",
       "w": 69,
       "h": 69
      },
-     "1|blue": {
-      "file": "cap-max-1-blue@46.webp",
-      "w": 69,
-      "h": 69
-     },
-     "2|blue": {
-      "file": "cap-max-2-blue@46.webp",
+     "2|g2": {
+      "file": "cap-max-2-g2@46.webp",
       "w": 115,
       "h": 69
      },
-     "1.5|blue": {
-      "file": "cap-max-1.5-blue@46.webp",
+     "1.5|g3": {
+      "file": "cap-max-1.5-g3@46.webp",
       "w": 92,
       "h": 69
      },
-     "1.5|-": {
-      "file": "cap-max-1.5--@46.webp",
-      "w": 92,
+     "1|g3": {
+      "file": "cap-max-1-g3@46.webp",
+      "w": 69,
       "h": 69
      },
-     "1.75|blue": {
-      "file": "cap-max-1.75-blue@46.webp",
+     "1.75|g4": {
+      "file": "cap-max-1.75-g4@46.webp",
       "w": 104,
       "h": 69
      },
-     "2.25|purple": {
-      "file": "cap-max-2.25-purple@46.webp",
+     "1|g4": {
+      "file": "cap-max-1-g4@46.webp",
+      "w": 69,
+      "h": 69
+     },
+     "2.25|g4": {
+      "file": "cap-max-2.25-g4@46.webp",
       "w": 126,
       "h": 69
      },
-     "2.25|blue": {
-      "file": "cap-max-2.25-blue@46.webp",
+     "2.25|g5": {
+      "file": "cap-max-2.25-g5@46.webp",
       "w": 126,
       "h": 69
      },
-     "1.25|blue": {
-      "file": "cap-max-1.25-blue@46.webp",
+     "1|g5": {
+      "file": "cap-max-1-g5@46.webp",
+      "w": 69,
+      "h": 69
+     },
+     "1.75|g5": {
+      "file": "cap-max-1.75-g5@46.webp",
+      "w": 104,
+      "h": 69
+     },
+     "1.25|g6": {
+      "file": "cap-max-1.25-g6@46.webp",
       "w": 80,
       "h": 69
      },
-     "6.25|purple": {
-      "file": "cap-max-6.25-purple@46.webp",
+     "6.25|g6": {
+      "file": "cap-max-6.25-g6@46.webp",
       "w": 310,
+      "h": 69
+     },
+     "1|g6": {
+      "file": "cap-max-1-g6@46.webp",
+      "w": 69,
       "h": 69
      }
     },
@@ -2197,59 +2287,74 @@
    },
    "max": {
     "caps": {
-     "1|purple": {
-      "file": "cap-max-1-purple@34.webp",
+     "1|g1": {
+      "file": "cap-max-1-g1@34.webp",
       "w": 51,
       "h": 51
      },
-     "1|-": {
-      "file": "cap-max-1--@34.webp",
+     "1|g2": {
+      "file": "cap-max-1-g2@34.webp",
       "w": 51,
       "h": 51
      },
-     "1|blue": {
-      "file": "cap-max-1-blue@34.webp",
-      "w": 51,
-      "h": 51
-     },
-     "2|blue": {
-      "file": "cap-max-2-blue@34.webp",
+     "2|g2": {
+      "file": "cap-max-2-g2@34.webp",
       "w": 85,
       "h": 51
      },
-     "1.5|blue": {
-      "file": "cap-max-1.5-blue@34.webp",
+     "1.5|g3": {
+      "file": "cap-max-1.5-g3@34.webp",
       "w": 68,
       "h": 51
      },
-     "1.5|-": {
-      "file": "cap-max-1.5--@34.webp",
-      "w": 68,
+     "1|g3": {
+      "file": "cap-max-1-g3@34.webp",
+      "w": 51,
       "h": 51
      },
-     "1.75|blue": {
-      "file": "cap-max-1.75-blue@34.webp",
+     "1.75|g4": {
+      "file": "cap-max-1.75-g4@34.webp",
       "w": 76,
       "h": 51
      },
-     "2.25|purple": {
-      "file": "cap-max-2.25-purple@34.webp",
+     "1|g4": {
+      "file": "cap-max-1-g4@34.webp",
+      "w": 51,
+      "h": 51
+     },
+     "2.25|g4": {
+      "file": "cap-max-2.25-g4@34.webp",
       "w": 94,
       "h": 51
      },
-     "2.25|blue": {
-      "file": "cap-max-2.25-blue@34.webp",
+     "2.25|g5": {
+      "file": "cap-max-2.25-g5@34.webp",
       "w": 94,
       "h": 51
      },
-     "1.25|blue": {
-      "file": "cap-max-1.25-blue@34.webp",
+     "1|g5": {
+      "file": "cap-max-1-g5@34.webp",
+      "w": 51,
+      "h": 51
+     },
+     "1.75|g5": {
+      "file": "cap-max-1.75-g5@34.webp",
+      "w": 76,
+      "h": 51
+     },
+     "1.25|g6": {
+      "file": "cap-max-1.25-g6@34.webp",
       "w": 60,
       "h": 51
      },
-     "6.25|purple": {
-      "file": "cap-max-6.25-purple@34.webp",
+     "6.25|g6": {
+      "file": "cap-max-6.25-g6@34.webp",
       "w": 230,
+      "h": 51
+     },
+     "1|g6": {
+      "file": "cap-max-1-g6@34.webp",
+      "w": 51,
       "h": 51
      }
     },
@@ -2529,59 +2634,74 @@
    },
    "max": {
     "caps": {
-     "1|purple": {
-      "file": "cap-max-1-purple@26.webp",
+     "1|g1": {
+      "file": "cap-max-1-g1@26.webp",
       "w": 39,
       "h": 39
      },
-     "1|-": {
-      "file": "cap-max-1--@26.webp",
+     "1|g2": {
+      "file": "cap-max-1-g2@26.webp",
       "w": 39,
       "h": 39
      },
-     "1|blue": {
-      "file": "cap-max-1-blue@26.webp",
-      "w": 39,
-      "h": 39
-     },
-     "2|blue": {
-      "file": "cap-max-2-blue@26.webp",
+     "2|g2": {
+      "file": "cap-max-2-g2@26.webp",
       "w": 65,
       "h": 39
      },
-     "1.5|blue": {
-      "file": "cap-max-1.5-blue@26.webp",
+     "1.5|g3": {
+      "file": "cap-max-1.5-g3@26.webp",
       "w": 52,
       "h": 39
      },
-     "1.5|-": {
-      "file": "cap-max-1.5--@26.webp",
-      "w": 52,
+     "1|g3": {
+      "file": "cap-max-1-g3@26.webp",
+      "w": 39,
       "h": 39
      },
-     "1.75|blue": {
-      "file": "cap-max-1.75-blue@26.webp",
+     "1.75|g4": {
+      "file": "cap-max-1.75-g4@26.webp",
       "w": 58,
       "h": 39
      },
-     "2.25|purple": {
-      "file": "cap-max-2.25-purple@26.webp",
+     "1|g4": {
+      "file": "cap-max-1-g4@26.webp",
+      "w": 39,
+      "h": 39
+     },
+     "2.25|g4": {
+      "file": "cap-max-2.25-g4@26.webp",
       "w": 72,
       "h": 39
      },
-     "2.25|blue": {
-      "file": "cap-max-2.25-blue@26.webp",
+     "2.25|g5": {
+      "file": "cap-max-2.25-g5@26.webp",
       "w": 72,
       "h": 39
      },
-     "1.25|blue": {
-      "file": "cap-max-1.25-blue@26.webp",
+     "1|g5": {
+      "file": "cap-max-1-g5@26.webp",
+      "w": 39,
+      "h": 39
+     },
+     "1.75|g5": {
+      "file": "cap-max-1.75-g5@26.webp",
+      "w": 58,
+      "h": 39
+     },
+     "1.25|g6": {
+      "file": "cap-max-1.25-g6@26.webp",
       "w": 46,
       "h": 39
      },
-     "6.25|purple": {
-      "file": "cap-max-6.25-purple@26.webp",
+     "6.25|g6": {
+      "file": "cap-max-6.25-g6@26.webp",
       "w": 176,
+      "h": 39
+     },
+     "1|g6": {
+      "file": "cap-max-1-g6@26.webp",
+      "w": 39,
       "h": 39
      }
     },
