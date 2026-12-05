@@ -1,11 +1,13 @@
 <!--
-  KEEP THE SCREENSHOTS UP TO DATE (note for anyone who edits this project, people and AI assistants alike).
+  RETAKING THE SCREENSHOTS (note for anyone who edits this project, people and AI assistants alike).
 
-  Whenever the UI changes in any way (layout, colours, text, icons, a tab, setting, dialog or screen added, moved,
-  renamed or removed), the screenshots in docs/screenshots must be updated in the same change, and the gallery in
-  the "Screenshots" section below must match them:
+  Only retake the screenshots when the developer tells you to. Do not retake them on your own after a UI change.
 
-    1. Existing screen changed: run   npm run screenshots   and commit the new pictures.
+  When told to, retake them in the Liquid glass UI, with the default preset and a custom image as the background
+  (Settings > Theme > Background). The gallery in the "Screenshots" section below must match the pictures in
+  docs/screenshots:
+
+    1. Existing screen: run   npm run screenshots   and commit the new pictures.
     2. New screen or state: add a scene for it in scripts/screenshots.js, run the script, and add the new
        picture to the "Screenshots" section below.
     3. Screen removed: delete its scene and its picture, and remove it from the "Screenshots" section.
@@ -55,42 +57,27 @@ Battery, lighting effects, per-key RGB and a live preview.
 
 ## New: Liquid glass UI
 
-A second look for the app: panels, buttons, sliders and switches become glass that blurs the picture behind them, a bit
-like iOS or Telegram. **Classic** is still the default.
-
-> [!TIP]
-> It looks best with a background picture (Settings > Theme). On an older computer, **Normal** glass is the lighter
-> of the two types. You can switch back to **Classic** any time in the same place.
+- Panels, buttons, sliders and switches become glass that blurs the picture behind them. **Classic** is still the default.
+- Looks best with a background picture (Settings > Theme).
+- On an older computer, set **Refraction** to 0 under **Customise** for much lighter glass. Switch back to **Classic** there any time.
 
 ## Picture and video backgrounds
 
-**Settings > Theme > Background** puts your own picture or a looping video (a live wallpaper) behind the app.
+**Settings > Theme > Background** puts your own picture or looping video (live wallpaper) behind the app.
 
-- **Choose picture:** PNG, JPEG or WebP. The app keeps a shrunk copy, so it still works if you move or delete the original.
-- **Choose video:** MP4 or WebM (H.264, VP8, VP9 and AV1 normally play; some `.mov` files do not), or an animated GIF, up to 500 MB. The
-  app copies it into its own data folder, plays it without sound in a loop, and pauses it while the window is hidden in the tray,
-  minimized or not in focus (you are using another program), so it does not use the graphics card then. A GIF cannot be paused,
-  so it is hidden in those cases and comes back when you return to the app. **Remove** deletes the copy.
-- **Opacity** works for both, and **Preset backgrounds** below it lists the pictures built into the app.
-- **Warning: a video can use a lot of GPU.** It plays on the graphics card, and the bigger the video the more it uses: 4K uses
-  the most, 2K (1440p) less, and 1080p less again (1080p is plenty for a background). The Liquid glass style, which blurs what
-  is behind it, is the heaviest with a video. If the video stutters or the app feels slow, try a lower resolution, a shorter
-  file, or Classic.
-- Video files you drop into `src/img/backgrounds` are not presets: only pictures are. Use **Choose video** for those.
+- **Choose picture or video:** PNG, JPEG, WebP, MP4, WebM or GIF. The app works out which it is. Videos in H.264, VP8, VP9 or AV1 normally play (some `.mov` files do not).
+- **Pictures:** a shrunk copy is kept, so moving or deleting the original is fine.
+- **Videos and GIFs (up to 500 MB):** copied into the app's data folder and played muted in a loop. Paused when the window is hidden, minimized or not in focus (a GIF can't pause, so it is hidden instead).
+- Pick **None** to remove your background and delete the copy.
+- **Opacity** works for both.
+- **Warning:** video uses the GPU. 1080p is plenty, 4K uses the most, and Liquid glass is the heaviest with video. If it stutters, try a lower resolution, a shorter file, or Classic.
+- Video files placed in `src/img/backgrounds` are not presets. Use **Choose picture or video** instead.
 
 ## Read this first
 
-I made this app for myself because AULA's official software is bad and its UI is terrible. I'm sharing it for anyone
-who wants to try it. It's free, and you use it on your own.
-
-I don't even know coding, so **use it at your own risk**, or leave if you have any issue. It was made with the help of
-AI. If you have a personal problem with that, you're free to leave. I'm not earning anything from it, so I don't need to
-worry about it. I just want to share.
-
-**Tested on the AULA F75, F75 Max and F75 HE.** The other models (F75 Pro, F87) are untested, so I don't know if they work.
-If you get an error, comment on the release.
-
-Not affiliated with AULA.
+- **Use at your own risk.** Made with the help of AI.
+- **Tested on the AULA F75, F75 Max and F75 HE.** The F75 Pro and F87 are untested. If you get an error, let us know on the [Discord server](https://discord.gg/BdeQygyRwN).
+- Not affiliated with AULA.
 
 ## Download
 
@@ -102,9 +89,6 @@ Everything is on the [Releases](../../releases) page.
 2. If Windows warns about an unknown publisher (the app isn't code-signed), choose **More info**, then **Run anyway**.
 
 No keyboard? Try the demo: click the Aula logo, choose **Demo keyboards**, then **Demo AULA F75**, **Demo AULA F75 Pro**, **Demo AULA F87 / F87 Pro**, **Demo F75 Max** or **Demo F75 HE**.
-
-To uninstall, use Windows Settings, Apps. That also deletes the app's data (your settings and what it remembers);
-updating keeps it. The portable build has no uninstaller, so delete its data folder yourself.
 
 **Linux (64-bit, new and untested)**
 
@@ -123,15 +107,12 @@ updating keeps it. The portable build has no uninstaller, so delete its data fol
 
 ## Community
 
-Join the [Discord server](https://discord.gg/BdeQygyRwN) to share ideas, ask for help or tell us about a problem. Ideas for new features are welcome.
-
-In the app, press **Support** (on the start screen and in the top bar) for the Discord invite and the other links.
+- Join the [Discord server](https://discord.gg/BdeQygyRwN) to ask for help, share ideas or report a problem. Feature ideas are welcome.
+- In the app, press **Support** (start screen and top bar) for the Discord invite and other links.
 
 > [!WARNING]
-> If you find an issue or any problem with the project, please let us know on the [Discord server](https://discord.gg/BdeQygyRwN).
-> Please do not make changes to the repository (commits, pull requests and so on) without asking first. The project is kept
-> up to date from the maintainer's own local files, and changes made without asking would get in the way of that.
-> Thank you for understanding!
+> Please don't make changes to the repository (commits, pull requests and so on) without asking first. The project is kept
+> up to date from the maintainer's own local files, and outside changes would get in the way of that.
 
 ## Features
 
@@ -141,12 +122,12 @@ In the app, press **Support** (on the start screen and in the top bar) for the D
 | :-- | :-: | :-: | :-: | :-: | :-: |
 | Lighting effects (15; 20 on the F75 Max, 19 on the F75 HE) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Per-key RGB | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Live preview, a rendered picture of your model | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Live preview of your model | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Battery level | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Key assignment (experimental) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Own Keyboard section, in place of the Keys tab | ❌ | ❌ | ❌ | ✅ | ✅ |
-| Cover of what is playing on the keyboard's screen (experimental, Windows) | ❌ | ❌ | ❌ | ✅ | ❌ |
-| TFT Editor (its own tab in the header): draw, add text and pictures, and make a frame-by-frame animation for the keyboard's screen (experimental) | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Keyboard section (replaces the Keys tab) | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Screen cover: what's playing (Windows) | ❌ | ❌ | ❌ | ✅ | ❌ |
+| TFT Editor tab: draw, text, pictures, animations (experimental) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Tested by the author | ✅ | ❌ | ❌ | ✅ | ✅ |
 
 **By connection**
@@ -155,7 +136,7 @@ In the app, press **Support** (on the start screen and in the top bar) for the D
 | :-- | :-: | :-: | :-: |
 | Lighting effects and per-key RGB | ✅ | ✅ | ❌ |
 | F75 Max screen cover | ❌ | ✅ | ❌ |
-| F75 Max TFT Editor tab (send your own picture or animation) | ❌ | ✅ | ❌ |
+| F75 Max TFT Editor tab | ❌ | ✅ | ❌ |
 | Key assignment (experimental; F75, F75 Pro, F87) | ✅ | ✅ | ❌ |
 | Battery level | ✅ | ❌ | ✅ |
 | Charging indicator | ✅ | ✅ | ❌ |
@@ -169,18 +150,16 @@ In the app, press **Support** (on the start screen and in the top bar) for the D
 | :-- | :-: | :-: | :-: |
 | Dark and light themes | ✅ | ✅ | ✅ |
 | Tray icon | ✅ | ✅ | ✅ |
-| Demo keyboard, to try it without a keyboard | ✅ | ✅ | ✅ |
+| Demo keyboard (no keyboard needed) | ✅ | ✅ | ✅ |
 | Start with Windows | ✅ | ✅ | ❌ |
 | Tells you when a new version is out | ✅ | ✅ | ✅ |
 | Downloads and installs updates itself | ✅ | ❌ | ❌ |
 | Opens the release page for a new version | ❌ | ✅ | ✅ |
-| Window listing what is new after an update (headers only) | ✅ | ✅ | ✅ |
+| What's new window after an update | ✅ | ✅ | ✅ |
 
 ## Screenshots
 
-The top picture is the Lighting tab in the Liquid glass UI (Normal glass, dark theme), and the last one is the same tab with
-Realistic glass: both are captures of the real app on a real AULA F75 over the 2.4G dongle. All the others are the real app
-with a simulated keyboard (the Demo keyboard, or a simulated dongle). Click a picture to see it full size.
+The two Liquid glass Lighting pictures (the top one and **Liquid glass: Realistic**) are captures of the real app on a real AULA F75 over the 2.4G dongle. All others use a simulated keyboard (Demo). Click a picture to enlarge.
 
 <table>
 <tr>
@@ -201,16 +180,16 @@ with a simulated keyboard (the Demo keyboard, or a simulated dongle). Click a pi
 <tr>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/asleep.png"><img src="docs/screenshots/asleep.png" alt="Keyboard is asleep" width="260"></a><br><sub>Keyboard asleep</sub></td>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/he-perkey.png"><img src="docs/screenshots/he-perkey.png" alt="The Per-key tab of an F75 HE with every key painted" width="260"></a><br><sub>F75 HE: Per-key</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/demo-keyboards.png"><img src="docs/screenshots/demo-keyboards.png" alt="The demo keyboards, shown one at a time with arrows, opened from the Demo keyboards button" width="260"></a><br><sub>Demo keyboards</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/demo-keyboards.png"><img src="docs/screenshots/demo-keyboards.png" alt="Demo keyboards" width="260"></a><br><sub>Demo keyboards</sub></td>
 </tr>
 <tr>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/lighting-glass-realistic.png"><img src="docs/screenshots/lighting-glass-realistic.png" alt="The Lighting tab in the Liquid glass UI with Realistic glass, dark theme" width="260"></a><br><sub>Liquid glass: Realistic</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/max.png"><img src="docs/screenshots/max.png" alt="The Lighting tab of an F75 Max on its 2.4G dongle, with the picture of the white, blue and purple board" width="260"></a><br><sub>F75 Max (experimental): Lighting</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen.png"><img src="docs/screenshots/max-screen.png" alt="The Lighting section of an F75 Max with the Screen cover card under the lighting controls: the cover that is playing, shown as the keyboard's screen will show it" width="260"></a><br><sub>F75 Max (experimental): Screen cover</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/max.png"><img src="docs/screenshots/max.png" alt="F75 Max, Lighting tab" width="260"></a><br><sub>F75 Max (experimental): Lighting</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen.png"><img src="docs/screenshots/max-screen.png" alt="F75 Max, Screen cover card" width="260"></a><br><sub>F75 Max (experimental): Screen cover</sub></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-editor.png"><img src="docs/screenshots/max-editor.png" alt="The TFT Editor page of an F75 Max: a smiling face and the word Hiiiii drawn on the 128 by 128 canvas, the Draw, Erase, Text and Picture tools, the colour choice, and a strip of two frames below" width="260"></a><br><sub>F75 Max (experimental): TFT Editor</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen-vinyl.png"><img src="docs/screenshots/max-screen-vinyl.png" alt="The Screen cover card of an F75 Max with the Vinyl disc style: the Disc speed slider at 50 percent, one turn in 3.6 seconds, with Slower and Faster at its ends, and the record that is playing" width="260"></a><br><sub>F75 Max (experimental): Vinyl disc speed</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-editor.png"><img src="docs/screenshots/max-editor.png" alt="F75 Max, TFT Editor" width="260"></a><br><sub>F75 Max (experimental): TFT Editor</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen-vinyl.png"><img src="docs/screenshots/max-screen-vinyl.png" alt="F75 Max, Vinyl disc speed" width="260"></a><br><sub>F75 Max (experimental): Vinyl disc speed</sub></td>
 </tr>
 </table>
 
@@ -219,8 +198,6 @@ with a simulated keyboard (the Demo keyboard, or a simulated dongle). Click a pi
 - Close the official AULA driver. Only one program can use the keyboard at a time.
 - Lighting works over the 2.4G dongle (best) or USB-C cable. Bluetooth only gives the battery level.
 - The red low-battery light is written by the app, so it only works while Aula Control is running. Hidden in the tray is fine; if you quit the app, nothing watches the battery. Turn on **Start with Windows** in Settings, App to keep it running. Hover the tray icon to see what the app uses right now (CPU and memory, measured by Electron).
-- **F75 HE (experimental) not working, or showing an error?** Open `tools/he-probe.html` in Chrome or Edge. It only reads from the keyboard (it cannot write, reset or flash anything) and saves a report of what your keyboard answers. Send that file along with your comment so support can be fixed against a real F75 HE.
-- Still stuck? Open **Settings, Connection help** and save a log.
 
 ---
 
