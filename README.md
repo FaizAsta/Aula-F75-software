@@ -36,6 +36,13 @@
   that no version number is typed into the README.
 -->
 
+<!--
+  KEEP IT SHORT (note for anyone who edits this project, people and AI assistants alike).
+
+  Whenever the README is updated or anything new is added to it, write it as short bullet points.
+  Do not add long descriptions or paragraphs.
+-->
+
 <div align="center">
 
 <a href="https://faizasta.github.io/Aula-F75-software/"><img src="docs/banner.png" width="800" alt="Aula Control"></a>
@@ -125,9 +132,6 @@ No keyboard? Try the demo: click the Aula logo, choose **Demo keyboards**, then 
 | Live preview of your model | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Battery level | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Key assignment (experimental) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Keyboard section (replaces the Keys tab) | ❌ | ❌ | ❌ | ✅ | ✅ |
-| Screen cover: what's playing (Windows) | ❌ | ❌ | ❌ | ✅ | ❌ |
-| TFT Editor tab: draw, text, pictures, animations (experimental) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Tested by the author | ✅ | ❌ | ❌ | ✅ | ✅ |
 
 **By connection**
@@ -143,19 +147,6 @@ No keyboard? Try the demo: click the Aula logo, choose **Demo keyboards**, then 
 | Low and fully charged alerts | ✅ | ❌ | ✅ |
 | Red breathing light on the keyboard while the battery is low | ✅ | ❌ | ❌ |
 | Battery history and estimate | ✅ | ❌ | ✅ |
-
-**The app**
-
-| Feature | Windows installer | Windows portable | Linux |
-| :-- | :-: | :-: | :-: |
-| Dark and light themes | ✅ | ✅ | ✅ |
-| Tray icon | ✅ | ✅ | ✅ |
-| Demo keyboard (no keyboard needed) | ✅ | ✅ | ✅ |
-| Start with Windows | ✅ | ✅ | ❌ |
-| Tells you when a new version is out | ✅ | ✅ | ✅ |
-| Downloads and installs updates itself | ✅ | ❌ | ❌ |
-| Opens the release page for a new version | ❌ | ✅ | ✅ |
-| What's new window after an update | ✅ | ✅ | ✅ |
 
 ## Screenshots
 
