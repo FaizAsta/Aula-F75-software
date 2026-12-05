@@ -4,8 +4,8 @@
   Only retake the screenshots when the developer tells you to. Do not retake them on your own after a UI change.
 
   When told to, retake them in the Liquid glass UI, with the default preset and a custom image as the background
-  (Settings > Theme > Background). The gallery in the "Screenshots" section below must match the pictures in
-  docs/screenshots:
+  (Settings > Theme > Background). That image is scripts/screenshot-background.jpg: replace the file to change it.
+  The gallery in the "Screenshots" section below must match the pictures in docs/screenshots:
 
     1. Existing screen: run   npm run screenshots   and commit the new pictures.
     2. New screen or state: add a scene for it in scripts/screenshots.js, run the script, and add the new
@@ -150,36 +150,21 @@ No keyboard? Try the demo: click the Aula logo, choose **Demo keyboards**, then 
 
 ## Screenshots
 
-The two Liquid glass Lighting pictures (the top one and **Liquid glass: Realistic**) are captures of the real app on a real AULA F75 over the 2.4G dongle. All others use a simulated keyboard (Demo). Click a picture to enlarge.
+All pictures show the Liquid glass UI over a background photo, with a simulated keyboard (Demo). Click a picture to enlarge.
 
 <table>
 <tr>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/start.png"><img src="docs/screenshots/start.png" alt="The start screen" width="260"></a><br><sub>Start screen</sub></td>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/light-theme.png"><img src="docs/screenshots/light-theme.png" alt="The Lighting tab in the light theme" width="260"></a><br><sub>Light theme</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/sending.png"><img src="docs/screenshots/sending.png" alt="Sending settings to the keyboard, with the transfer animation" width="260"></a><br><sub>Apply: transfer animation</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/per-key.png"><img src="docs/screenshots/per-key.png" alt="The Per-key tab with every key painted" width="260"></a><br><sub>Per-key</sub></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/per-key.png"><img src="docs/screenshots/per-key.png" alt="The Per-key tab with every key painted" width="260"></a><br><sub>Per-key</sub></td>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/keys.png"><img src="docs/screenshots/keys.png" alt="The Keys tab with Caps Lock changed to F13" width="260"></a><br><sub>Key assignment</sub></td>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/charging.png"><img src="docs/screenshots/charging.png" alt="The Battery screen while charging over the cable on the 2.4G dongle" width="260"></a><br><sub>Charging, 2.4G dongle</sub></td>
+<td align="center" valign="top" width="33%"><a href="docs/screenshots/settings-theme.png"><img src="docs/screenshots/settings-theme.png" alt="Settings, Theme page with the background picture" width="260"></a><br><sub>Settings: Theme</sub></td>
 </tr>
 <tr>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="Settings, Keyboard page" width="260"></a><br><sub>Settings: Keyboard</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/settings-theme.png"><img src="docs/screenshots/settings-theme.png" alt="Settings, Theme page with the background pictures" width="260"></a><br><sub>Settings: Theme</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/connecting.png"><img src="docs/screenshots/connecting.png" alt="Reading your keyboard, waking it up" width="260"></a><br><sub>Reading the keyboard</sub></td>
-</tr>
-<tr>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/asleep.png"><img src="docs/screenshots/asleep.png" alt="Keyboard is asleep" width="260"></a><br><sub>Keyboard asleep</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/he-perkey.png"><img src="docs/screenshots/he-perkey.png" alt="The Per-key tab of an F75 HE with every key painted" width="260"></a><br><sub>F75 HE: Per-key</sub></td>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/demo-keyboards.png"><img src="docs/screenshots/demo-keyboards.png" alt="Demo keyboards" width="260"></a><br><sub>Demo keyboards</sub></td>
-</tr>
-<tr>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/lighting-glass-realistic.png"><img src="docs/screenshots/lighting-glass-realistic.png" alt="The Lighting tab in the Liquid glass UI with Realistic glass, dark theme" width="260"></a><br><sub>Liquid glass: Realistic</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/max.png"><img src="docs/screenshots/max.png" alt="F75 Max, Lighting tab" width="260"></a><br><sub>F75 Max (experimental): Lighting</sub></td>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen.png"><img src="docs/screenshots/max-screen.png" alt="F75 Max, Screen cover card" width="260"></a><br><sub>F75 Max (experimental): Screen cover</sub></td>
-</tr>
-<tr>
-<td align="center" valign="top" width="33%"><a href="docs/screenshots/max-editor.png"><img src="docs/screenshots/max-editor.png" alt="F75 Max, TFT Editor" width="260"></a><br><sub>F75 Max (experimental): TFT Editor</sub></td>
 <td align="center" valign="top" width="33%"><a href="docs/screenshots/max-screen-vinyl.png"><img src="docs/screenshots/max-screen-vinyl.png" alt="F75 Max, Vinyl disc speed" width="260"></a><br><sub>F75 Max (experimental): Vinyl disc speed</sub></td>
 </tr>
 </table>
