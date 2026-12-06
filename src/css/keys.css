@@ -45,7 +45,7 @@
 .ka-key[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ok); }
 .ka-key.wide { grid-column: span 2; }
 
-#kaApply.is-busy { opacity: 0.7; }
+[id$="kaApply"].is-busy { opacity: 0.7; }
 
 /* Key assignment is experimental: the tab shows a small warning dot on its icon (its tooltip says "experimental"), and so
    does the first line of its panel. The F75 Max relabels this tab "Keyboard" (its own settings, no key assignment), so the

@@ -32,10 +32,12 @@ test('a request frame is AA, command, length, offset, 00, last, 00, then the pay
   assert.equal(H.frame(H.CMD.GET_LIGHT, { len: 16, size: 32 }).length, 32, 'the 2.4G receiver takes 32-byte reports');
 });
 
-test('only the five commands this app uses can be built into a frame', () => {
-  assert.deepEqual([...H.SAFE].sort((a, b) => a - b), [0x10, 0x13, 0x14, 0x23, 0x24]);
-  // factory reset, firmware flash, calibration, the 0x66 / 0x67 pair, the 0x30 / 0x31 pair, and arbitrary others
-  for (const cmd of [0x0f, 0x4f, 0x64, 0x65, 0x66, 0x67, 0x30, 0x31, 0x00, 0x11, 0xff]) {
+test('only the nine commands this app uses can be built into a frame', () => {
+  // info, lighting, per-key colours (read and write), and the key tables of key assignment: the normal layer (0x12 / 0x22) and the Fn layer (0x16 / 0x26)
+  assert.deepEqual([...H.SAFE].sort((a, b) => a - b), [0x10, 0x12, 0x13, 0x14, 0x16, 0x22, 0x23, 0x24, 0x26]);
+  // factory reset, firmware flash, calibration, the 0x66 / 0x67 pair, the 0x30 / 0x31 pair, the Hall-effect settings (0x11 / 0x21), the
+  // actuation table (0x17 / 0x27), the dynamic-keystroke table (0x18 / 0x28), the factory Fn layer (0x1c) and arbitrary others
+  for (const cmd of [0x0f, 0x4f, 0x64, 0x65, 0x66, 0x67, 0x30, 0x31, 0x00, 0x11, 0x21, 0x17, 0x27, 0x18, 0x28, 0x1c, 0xff]) {
     assert.throws(() => H.frame(cmd, { len: 0 }), /not one this app uses/, `0x${cmd.toString(16)} is refused`);
   }
 });

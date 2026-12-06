@@ -506,38 +506,41 @@ test('glass.js: filters made ahead of time are made again, in idle time, after t
   assert.ok(/run !== warmRun/.test(js), 'a newer run replaces one that is in progress');
 });
 
-// ---- Liquid glass looks: Clear glass, Blur glass, Frosted glass, Default, and the Customise button --------------------------------
+// ---- Liquid glass looks: Clear glass, Default, Frosted glass, and the Customise button ----------------------------------------------
 
-test('glass.js: Clear, Blur, Frosted and Default are ready-made looks, each inside the slider limits, and Blur is the default', () => {
+test('glass.js: Clear, Default and Frosted are ready-made looks, each inside the slider limits, and Default is the default look', () => {
   const { G } = loadGlass(null);
-  assert.deepStrictEqual(Object.keys(G.PRESETS), ['clear', 'blur', 'frosted', 'default']);
+  assert.deepStrictEqual(Object.keys(G.PRESETS), ['clear', 'default', 'frosted'], 'the order of the buttons; there is no Blur glass look any more');
   for (const [name, look] of Object.entries(G.PRESETS)) {
     assert.deepStrictEqual({ ...G.clean(look) }, { ...look }, `${name} is changed by clean(), so a slider could not hold it`);
   }
-  assert.deepStrictEqual({ ...G.PRESETS.blur }, { ...G.DEFAULTS }, 'Blur glass is the look people already have by default');
+  assert.strictEqual(G.PRESETS.blur, undefined, 'the Blur glass look is gone');
+  assert.deepStrictEqual({ ...G.PRESETS.default }, { ...G.DEFAULTS }, 'Default is the look people have when nothing is saved');
   assert.strictEqual(G.PRESETS.clear.blur, 0, 'Clear glass has no frost at all');
-  assert.ok(G.PRESETS.frosted.blur > G.PRESETS.blur.blur, 'Frosted glass is blurrier than Blur glass');
+  assert.ok(G.PRESETS.frosted.blur > G.PRESETS.default.blur, 'Frosted glass is blurrier than Default');
   assert.ok(G.PRESETS.frosted.blur > G.PRESETS.clear.blur);
   assert.strictEqual(G.PRESETS.frosted.chroma, 0, 'Frosted glass has no colour fringe');
   // Default: the numbers of the Default button in Settings (Blur 2.5 px, Edge width 14 px, Refraction 60 px, Colour fringe 0%)
   assert.deepStrictEqual({ ...G.PRESETS.default }, { blur: 2.5, bezel: 14, amount: 60, chroma: 0 });
-  // Clear, Blur and Frosted share Default's edge width and refraction; only their Blur and Colour fringe are their own
-  for (const name of ['clear', 'blur', 'frosted']) {
+  // Clear and Frosted share Default's edge width and refraction; only their Blur and Colour fringe are their own
+  for (const name of ['clear', 'frosted']) {
     assert.strictEqual(G.PRESETS[name].bezel, G.PRESETS.default.bezel, `${name} has the Default edge width`);
     assert.strictEqual(G.PRESETS[name].amount, G.PRESETS.default.amount, `${name} has the Default refraction`);
   }
   assert.deepStrictEqual({ ...G.PRESETS.clear }, { blur: 0, bezel: 14, amount: 60, chroma: 35 });
   assert.deepStrictEqual({ ...G.PRESETS.frosted }, { blur: 9, bezel: 14, amount: 60, chroma: 0 });
-  // the four looks differ from each other, or one button would light for two of them
+  // the three looks differ from each other, or one button would light for two of them
   const keys = Object.values(G.PRESETS).map((l) => JSON.stringify([l.blur, l.bezel, l.amount, l.chroma]));
-  assert.strictEqual(new Set(keys).size, 4);
+  assert.strictEqual(new Set(keys).size, 3);
 });
 
 test('glass.js: presetOf names the look the four numbers make, and says custom for any other mix', () => {
   const { G } = loadGlass(null);
-  for (const name of ['clear', 'blur', 'frosted', 'default']) assert.strictEqual(G.presetOf(G.PRESETS[name]), name);
-  assert.strictEqual(G.presetOf(null), 'blur', 'nothing saved is the default look, Blur glass');
-  assert.strictEqual(G.presetOf(G.DEFAULTS), 'blur');
+  for (const name of ['clear', 'default', 'frosted']) assert.strictEqual(G.presetOf(G.PRESETS[name]), name);
+  assert.strictEqual(G.presetOf(null), 'default', 'nothing saved is the default look, Default');
+  assert.strictEqual(G.presetOf(G.DEFAULTS), 'default');
+  // the numbers of the removed Blur glass look are a mix of their own as far as presetOf goes (fromSaved is what moves old saves to Default)
+  assert.strictEqual(G.presetOf({ blur: 2.5, bezel: 14, amount: 60, chroma: 30 }), 'custom');
   assert.strictEqual(G.presetOf({ ...G.PRESETS.clear, blur: 1 }), 'custom');
   assert.strictEqual(G.presetOf({ ...G.PRESETS.frosted, amount: 13 }), 'custom');
   assert.strictEqual(G.presetOf({ ...G.PRESETS.default, amount: 59 }), 'custom');
@@ -551,13 +554,31 @@ test('glass.js: presetOf names the look the four numbers make, and says custom f
   assert.strictEqual(old.presetOf(old.params()), 'custom');
 });
 
-test('index.html: the glass section has the four looks, a Customise button, and the sliders hidden behind it', () => {
+test('glass.js: the old Blur glass numbers saved by an earlier version become the Default look; any other saved numbers are kept', () => {
+  const oldBlur = { blur: 2.5, bezel: 14, amount: 60, chroma: 30 };
+  const { G } = loadGlass({ style: 'glass', glass: oldBlur });
+  assert.deepStrictEqual({ ...G.params() }, { blur: 2.5, bezel: 14, amount: 60, chroma: 0 }, 'glass.js starts on the Default look');
+  assert.strictEqual(G.presetOf(G.params()), 'default');
+  assert.deepStrictEqual({ ...G.fromSaved(oldBlur) }, { ...G.DEFAULTS });
+  assert.deepStrictEqual({ ...G.fromSaved(null) }, { ...G.DEFAULTS });
+  assert.deepStrictEqual({ ...G.fromSaved({ blur: '2.5', bezel: '14', amount: '60', chroma: '30' }) }, { ...G.DEFAULTS }, 'text values count too');
+  // anything else is the person's own and stays
+  for (const own of [{ blur: 2.5, bezel: 14, amount: 0, chroma: 30 }, { blur: 3, bezel: 14, amount: 60, chroma: 30 }, { blur: 0, bezel: 14, amount: 60, chroma: 35 }, { blur: 9, bezel: 14, amount: 60, chroma: 0 }])
+    assert.deepStrictEqual({ ...G.fromSaved(own) }, { ...G.clean(own) });
+  // app.js reads the saved sliders the same way
+  assert.ok(/prefs\.glass = G\.fromSaved\(prefs\.glass\)/.test(src('js', 'app.js')));
+});
+
+test('index.html: the glass section has the three looks (Clear glass, Default, Frosted glass), a Customise button, and the sliders hidden behind it', () => {
   const html = src('index.html');
   const sec = html.slice(html.indexOf('id="glassSection"'), html.indexOf('<h2>Background</h2>'));
-  for (const v of ['clear', 'blur', 'frosted', 'default']) assert.ok(sec.includes(`data-glass-preset="${v}"`), `no button for ${v}`);
-  for (const label of ['Clear glass', 'Blur glass', 'Frosted glass', 'Default']) assert.ok(sec.includes(`>${label}</button>`), `${label} is not a label`);
+  for (const v of ['clear', 'default', 'frosted']) assert.ok(sec.includes(`data-glass-preset="${v}"`), `no button for ${v}`);
+  assert.ok(!sec.includes('data-glass-preset="blur"') && !sec.includes('Blur glass'), 'there is no Blur glass button');
+  for (const label of ['Clear glass', 'Default', 'Frosted glass']) assert.ok(sec.includes(`>${label}</button>`), `${label} is not a label`);
+  const order = [...sec.matchAll(/data-glass-preset="(\w+)"/g)].map((m) => m[1]);
+  assert.deepStrictEqual(order, ['clear', 'default', 'frosted'], 'Default sits where Blur glass was, in the middle');
   assert.ok(/id="segGlass"[^>]*role="radiogroup"/.test(sec));
-  assert.ok(/class="seg seg-4 seg-glass" id="segGlass" style="--n:4"/.test(sec), 'the looks are four columns');
+  assert.ok(/class="seg seg-3 seg-glass" id="segGlass" style="--n:3"/.test(sec), 'the looks are three columns');
   assert.ok(/id="glassCustomBtn"[^>]*aria-expanded="false"[^>]*aria-controls="glassCustom"/.test(sec));
   const custom = sec.match(/<div id="glassCustom"[^>]*>/);
   assert.ok(custom && /\bhidden\b/.test(custom[0]), 'the sliders must start hidden');
@@ -593,12 +614,12 @@ test('app.js: a look sets the four numbers and saves, Customise only shows or hi
   const style = js.match(/function renderStyle\(\) \{[\s\S]*?\n  \}\n/);
   assert.ok(style && /renderGlassPreset\(\)/.test(style[0]), 'renderStyle must refresh the looks');
   // the hint has a line for every look and for custom
-  for (const k of ['clear', 'blur', 'frosted', 'default', 'custom']) assert.ok(new RegExp(`\\b${k}: '`).test(js.slice(js.indexOf('GLASS_PRESET_HINT'))), `no hint for ${k}`);
+  for (const k of ['clear', 'frosted', 'default', 'custom']) assert.ok(new RegExp(`\\b${k}: '`).test(js.slice(js.indexOf('GLASS_PRESET_HINT'))), `no hint for ${k}`);
 });
 
 test('app.css: the look switcher is wider than the theme one, hides its highlight for a custom mix, and the Customise panel is hidden with the attribute', () => {
   const css = src('css', 'app.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.ok(/\.seg-glass \{[^}]*width: 440px/.test(css));
+  assert.ok(/\.seg-glass \{[^}]*width: 360px/.test(css));
   assert.ok(/\.seg-glass\.seg-none::before \{ opacity: 0; \}/.test(css));
   assert.ok(/\.glass-custom\[hidden\] \{ display: none; \}/.test(css), 'a rule that sets display on the panel must not beat the hidden attribute');
   assert.ok(/\.glass-custom \{ border-top: 1px solid var\(--line\); \}/.test(css));

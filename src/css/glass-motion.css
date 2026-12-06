@@ -62,7 +62,7 @@ html.glass {
 /* ------------------------------------------------------------------------------- interactive glass (press)
    js/glass-motion.js plays the swell and the rebound (Web Animations, on the scale property) and lays a light under
    the pointer. The old CSS squeeze or swell of :active would pile on top of it, so it steps aside while the script runs. */
-html.glass.ag-fx .ag:is(.btn, .pill-btn, .win-btn, .day, .ka-chip, .ka-key, .sp-card, .effect):active:not(:disabled) {
+html.glass.ag-fx .ag:is(.btn, .pill-btn, .win-btn, .day, .ka-chip, .ka-key, .sp-card, .lp-card, .effect):active:not(:disabled) {
   transform: none;
 }
 /* the ink ripple gives way to the light under the finger */

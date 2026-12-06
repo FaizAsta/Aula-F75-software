@@ -57,7 +57,7 @@ class FakeCable {
       else if (this.opts.slowAck) this.ackLater = true; // read at once it is only an echo; the acknowledgement shows on the next read
       else reply[3] = 0x01;
     }
-    if ([0x13, 0x17, 0x23].includes(b[1])) this.expecting = b[8]; // (the screen header, 0x72, is followed by the picture on the display interface instead: FakeDisplay)
+    if ([0x13, 0x17, 0x23, 0x11, 0x27].includes(b[1])) this.expecting = b[8]; // (the screen header, 0x72, is followed by the picture on the display interface instead: FakeDisplay)
     this.reply = reply;
   }
 
@@ -94,7 +94,7 @@ class FakeCable {
         continue;
       }
       out.push(b[1].toString(16).padStart(2, '0'));
-      if ([0x13, 0x17, 0x23].includes(b[1])) data = b[8];
+      if ([0x13, 0x17, 0x23, 0x11, 0x27].includes(b[1])) data = b[8];
     }
     return out;
   }

@@ -1,12 +1,16 @@
 /*
  * The F75 Max screen, which also serves the F75 HE. When one of them is connected this replaces the F75's preview and panels
- * (these boards have their own effects, levels and per-key tables, see max.js and he.js) with one panel of three sections:
- * Lighting, Per-key and Keyboard.
+ * (these boards have their own effects, levels and per-key tables, see max.js and he.js) with one panel of sections:
+ * Lighting, Per-key, Keyboard (key assignment) and, on the F75 Max, TFT Editor.
+ *
+ * The keyboard's own settings are not on that panel: the F75 Max's key response, sleep and key locks, and the F75 HE's information
+ * and "Read from keyboard" button, are a section at the top of Settings > Keyboard (mountSettings), built here and taken out again
+ * when the keyboard goes.
  *
  * It only ever shows what the app really knows. The Max cannot be read back, so its controls show what was last sent, and the
  * status line says whether the keyboard acknowledged the last write or whether it was sent blind (2.4G). The F75 HE can be
- * read (lighting, per-key colours, who it is), so its screen starts from what the keyboard says and has a "Read from keyboard"
- * button; its Keyboard section has no settings, because the Hall-effect settings are not driven (he.js).
+ * read (lighting, per-key colours, who it is), so its screen starts from what the keyboard says; it has no settings to change,
+ * because the Hall-effect settings are not driven (he.js).
  *
  * One instance of the screen per keyboard family (FAMILIES below); the object `create` returns lets the app treat them as one.
  *
@@ -95,7 +99,7 @@
       skin: 'max',
       layout: 'f75max', // the id its key table goes by in layout.js
       effectInfo: EFFECT_INFO_MAX,
-      note: 'Support for the F75 Max is experimental. It follows protocol notes confirmed on real keyboards by other projects, and it has not been tried on one by this app’s author. If something does not behave, tell me what you saw.',
+      note: '', // no note: the F75 Max works, so it carries no Experimental label (the F75 HE still has its note)
       fxNote: 'The small pictures and the keyboard picture only show roughly what each effect does; the keyboard’s own look may differ a little.',
       fxMode: (m) => m,
       fxDir: (d) => d,
@@ -163,6 +167,7 @@
     const refs = {};
 
     const $ = (sel) => root.querySelector(sel);
+    const $s = (sel) => (refs.settings ? refs.settings.querySelector(sel) : null); // the keyboard's settings are on Settings > Keyboard, outside #maxRoot
     const can = () => !max.busy && max.present;
 
     // ------------------------------------------------------------------ per-key paint (the F75 screen's Per-key controls)
@@ -215,6 +220,73 @@
     }
     const getView = () => (ctx.canvasView ? ctx.canvasView() : null);
     const BYLED = new Map(LAYOUT.map((k) => [k.led, k]));
+
+    // ---- key assignment: the Keyboard tab's card
+    // The F75's Keys card (keys-ui.js, copied from the Keys tab's markup) over this keyboard's own key records (keys.js family()). The F75 HE
+    // can be read and written (KeyAssign: read the table, change the picked keys, write it back, read it again); the F75 Max can only be
+    // written, so it works from a record of the person's changes and says it cannot check them (ProfileKeyAssign).
+    const KEY_ROWS = LAYOUT.map((k) => ({ n: k.legend, led: k.led, x: k.x, y: k.y, w: k.w }));
+    // The demo keyboard's keys are never filed with the real one's
+    const kstore = {
+      getItem: (k) => (max.demo || !storage ? null : storage.getItem(k)),
+      setItem: (k, v) => {
+        if (!max.demo && storage) storage.setItem(k, v);
+      },
+    };
+    let KUI = null; // the card's controller while the screen is built
+    let kuiTimer = 0;
+    const kuiRender = () => {
+      if (kuiTimer) return;
+      kuiTimer = setTimeout(() => {
+        kuiTimer = 0;
+        if (active) render();
+      }, 0);
+    };
+    const keysTab = () => active && tab === 'keyboard' && !!KUI;
+
+    function buildKeyCard() {
+      const AK = window.AulaKeyAssign;
+      const KK = window.AulaKeys;
+      const tpl = document.getElementById('panel-keys');
+      if (!AK || !KK || !window.AulaKeysUI || !tpl || !tpl.querySelector('.split')) return null;
+      const he = FAM.readBack;
+      const common = { keys: () => KEY_ROWS, model: () => LAYOUT_ID, storage: kstore, onChange: () => kuiRender(), codec: KK.family(he ? 'he' : 'max'), transport: () => max.keyTransport() };
+      const assign = he
+        ? new AK.KeyAssign(common)
+        : new AK.ProfileKeyAssign({ ...common, why: () => (max.dongle ? 'Key assignment needs the USB-C cable: the 2.4G dongle carries 32 bytes at a time and a key table is 576.' : 'No keyboard is connected.') });
+      const body = tpl.querySelector('.split').cloneNode(true);
+      for (const n of body.querySelectorAll('[id]')) n.id = `mx_${n.id}`; // this copy's own ids: the F75's Keys tab keeps its own
+      for (const h of body.querySelectorAll('p.hint')) {
+        if (/Restore puts keys back/.test(h.textContent)) {
+          h.textContent = he
+            ? 'Changes go to the keyboard when you press Apply, and are read back to check them. Restore puts keys back as they were when you first opened this keyboard here. The Fn key and the keyboard’s special keys are never changed.'
+            : 'Changes go to the keyboard when you press Apply. Restore puts keys back to what the keyboard makes them. The Fn key is never changed.';
+        }
+      }
+      const note = he
+        ? 'Key assignment is experimental. The F75 HE’s keys have been read on a real keyboard, but writing them has not been tried yet. Nothing is sent until you press Apply.'
+        : 'Key assignment is experimental and has not been tried on a real F75 Max yet. It needs the USB-C cable. Nothing is sent until you press Apply.';
+      // No title row: the Keyboard tab is this card (the tab and the picture say where you are, as on the F75's Keys tab)
+      const card = el('div', { class: 'mx-assign', id: 'mxKeyAssign' },
+        el('div', { class: 'ka-exp' }, el('span', { class: 'exp-badge', text: 'Experimental' }), el('p', { class: 'hint', text: note })),
+        body);
+      const ui = window.AulaKeysUI.create({
+        assign,
+        root: card,
+        prefix: 'mx_',
+        live: () => max.present,
+        modelId: () => LAYOUT_ID,
+        keys: () => KEY_ROWS,
+        storage: kstore,
+        toast: (m, kind, ms) => toast(m, kind, ms),
+        rerender: kuiRender,
+        isTab: () => keysTab(),
+        busy: () => max.busy,
+        link: (kind, text) => link(kind, text),
+      });
+      ui.wire();
+      return { node: card, ui };
+    }
 
     function pkColourAt(t) {
       const a = rgbOf(pk.a) || [255, 255, 255];
@@ -284,65 +356,92 @@
       return { input, text, sw, node: el('div', {}, el('div', { class: 'color-edit' }, el('label', { class: 'color-pick' }, el('span', { class: 'sr', text: 'Colour' }), input), text), swatches ? sw : null) };
     }
 
-    /** The F75 Max's Keyboard page: key response, sleep and the key locks (what the app last sent: the Max cannot be read back). */
+    /**
+     * The F75 Max's keyboard settings: key response, sleep and the key locks (what the app last sent: the Max cannot be read back).
+     * They are on Settings > Keyboard (mountSettings), not on the Keyboard tab: that tab is for key assignment.
+     */
     function buildSettingsPage() {
       // The F75 Max's screen cards ("Screen cover" and "Custom GIF") are on the Lighting page, not here.
       refs.resp = seg('mxResp', 5, ['1', '2', '3', '4', '5'], 'Key response', (v) => max.setSettings({ response: v + 1 }));
+      refs.resp.classList.add('seg-resp');
       refs.sleep = el('select', { class: 'select', id: 'mxSleep', 'aria-label': 'Lights and keyboard go to sleep after' });
       for (const o of MX.SLEEP) refs.sleep.append(el('option', { value: o.value, text: o.label }));
       refs.sleep.addEventListener('change', () => max.setSettings({ sleep: Number(refs.sleep.value) }));
-      const toggle = (id, label, key, hint) => {
+      const toggle = (id, label, key) => {
         const b = el('button', { class: 'switch', id, role: 'switch', 'aria-checked': 'false', 'aria-label': label, type: 'button', onclick: () => max.setSettings({ [key]: !max.settings[key] }) }, el('i'));
         refs[key] = b;
-        return el('div', { class: 'field' }, el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: label }), b), hint ? el('p', { class: 'hint', text: hint }) : null);
+        return el('div', { class: 'srow' }, el('div', { class: 'srow-text' }, el('b', { text: label })), el('div', { class: 'srow-ctl' }, b));
       };
       refs.applyS = el('button', { class: 'btn primary', type: 'button', id: 'mxApplyS', onclick: () => run(max.applySettings()) }, el('span', { class: 'lbl', text: 'Apply to keyboard' }));
-      return el('div', { id: 'mxKeyboard' },
-        el('div', { class: 'split split-even' },
-          el('div', { class: 'group' },
-            el('div', { class: 'field' }, el('div', { class: 'field-head' }, el('h3', {}, ico('speed'), 'Key response'), el('span', { class: 'fh-right' }, el('span', { class: 'meter', id: 'mxMeterResp', 'aria-hidden': 'true' }, ...Array.from({ length: 5 }, () => el('i'))), el('span', { class: 'val', id: 'mxRespVal' }))), refs.resp, el('p', { class: 'hint', id: 'mxRespNote' })),
-            el('div', { class: 'field' }, el('div', { class: 'row' }, el('label', { class: 'grow fh-label', for: 'mxSleep' }, ico('sleep'), 'Sleep after'), refs.sleep))),
-          el('div', { class: 'group' },
-            toggle('mxWin', 'Disable the Windows key', 'winLock'),
-            toggle('mxAltF4', 'Disable Alt + F4', 'altF4Lock'),
-            toggle('mxAltTab', 'Disable Alt + Tab', 'altTabLock'),
-            toggle('mxFn', 'Swap F-keys and media keys', 'fnSwitch'),
-            el('div', { class: 'field' },
-              el('p', { class: 'hint first', text: 'The keyboard cannot be asked what it holds, so Apply writes all of these from what this app last sent. Over 2.4G only response, sleep and the F-key swap are sent; the key locks need the USB-C cable.' }),
-              el('div', { class: 'btn-row' }, refs.applyS)))));
+      return el('section', { class: 'set', id: 'mxSettings' },
+        el('h2', { text: FAM.name }),
+        el('div', { class: 'group' },
+          el('div', { class: 'srow' },
+            el('div', { class: 'srow-text' },
+              el('b', { text: 'Key response' }),
+              ' ',
+              el('span', { class: 'val', id: 'mxRespVal' }),
+              el('p', { class: 'hint', id: 'mxRespNote' })),
+            el('div', { class: 'srow-ctl' }, refs.resp)),
+          el('div', { class: 'srow' },
+            el('div', { class: 'srow-text' }, el('b', { text: 'Sleep after' })),
+            el('div', { class: 'srow-ctl' }, refs.sleep)),
+          toggle('mxWin', 'Disable the Windows key', 'winLock'),
+          toggle('mxAltF4', 'Disable Alt + F4', 'altF4Lock'),
+          toggle('mxAltTab', 'Disable Alt + Tab', 'altTabLock'),
+          toggle('mxFn', 'Swap F-keys and media keys', 'fnSwitch'),
+          el('div', { class: 'srow' },
+            el('div', { class: 'srow-text' },
+              el('p', { class: 'hint first', text: 'The keyboard cannot be asked what it holds, so Apply writes all of these from what this app last sent. Over 2.4G only response, sleep and the F-key swap are sent; the key locks need the USB-C cable.' })),
+            el('div', { class: 'srow-ctl' }, refs.applyS))));
     }
 
     /**
-     * The F75 HE's Keyboard page: what the keyboard said about itself, and the button that reads it again. There are no settings
-     * to change: the Hall-effect ones (actuation point, Rapid Trigger, SOCD) are not driven by this app (he.js).
+     * The F75 HE's keyboard section of Settings > Keyboard: what the keyboard said about itself, and the button that reads it again.
+     * There are no settings to change: the Hall-effect ones (actuation point, Rapid Trigger, SOCD) are not driven by this app (he.js).
      */
     function buildInfoPage() {
       refs.readBtn = el('button', { class: 'btn primary', type: 'button', id: 'mxRead', onclick: () => run(max.sync()) }, el('span', { class: 'lbl', text: 'Read from keyboard' }));
-      const row = (id, label) => el('div', { class: 'field' }, el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: label }), el('span', { class: 'val', id })));
-      return el('div', { id: 'mxKeyboard' },
-        el('div', { class: 'split split-even' },
-          el('div', { class: 'group' },
-            row('mxInfoModel', 'Keyboard'),
-            row('mxInfoLink', 'Connected over'),
-            row('mxInfoIds', 'USB ids'),
-            row('mxInfoFw', 'Firmware'),
-            row('mxInfoBat', 'Battery'),
-            row('mxInfoSrc', 'Lighting shown')),
-          el('div', { class: 'group' },
-            el('div', { class: 'field' },
-              el('p', { class: 'hint first', text: 'Reading asks the keyboard who it is, how its lights are set and, if it is showing per-key colours, which ones. It changes nothing on the keyboard.' }),
-              el('div', { class: 'btn-row' }, refs.readBtn)),
-            el('div', { class: 'field' },
-              el('div', { class: 'field-head' }, el('h3', { text: 'Hall-effect settings' })),
+      const row = (id, label) => el('div', { class: 'srow' }, el('div', { class: 'srow-text' }, el('b', { text: label })), el('div', { class: 'srow-ctl' }, el('span', { class: 'val', id })));
+      return el('section', { class: 'set', id: 'mxSettings' },
+        el('h2', { text: FAM.name }),
+        el('div', { class: 'group' },
+          row('mxInfoModel', 'Keyboard'),
+          row('mxInfoLink', 'Connected over'),
+          row('mxInfoIds', 'USB ids'),
+          row('mxInfoFw', 'Firmware'),
+          row('mxInfoBat', 'Battery'),
+          row('mxInfoSrc', 'Lighting shown'),
+          el('div', { class: 'srow' },
+            el('div', { class: 'srow-text' },
+              el('p', { class: 'hint first', text: 'Reading asks the keyboard who it is, how its lights are set and, if it is showing per-key colours, which ones. It changes nothing on the keyboard.' })),
+            el('div', { class: 'srow-ctl' }, refs.readBtn)),
+          el('div', { class: 'srow' },
+            el('div', { class: 'srow-text' },
+              el('b', { text: 'Hall-effect settings' }),
               el('p', { class: 'hint', text: 'Actuation point, Rapid Trigger and the other Hall-effect settings are not part of this app yet. It never reads or changes them, so what you set in AULA’s own driver stays as it is.' })))));
+    }
+
+    /**
+     * Puts the keyboard's own settings at the top of Settings > Keyboard (the app's own page, index.html), above the app-wide tools.
+     * Nothing is added where the page is missing. unbuild() takes the section out again, so another keyboard never sees it.
+     */
+    function mountSettings(node) {
+      const page = document.getElementById('setpage-keyboard');
+      if (!page || !node) return;
+      for (const old of page.querySelectorAll('#mxSettings')) if (old !== node) old.remove();
+      page.prepend(node);
     }
 
     function build() {
       root.textContent = '';
-      // same note row as the F75's experimental Keys page; the title row is gone (the tabs and the picture say where you are)
-      refs.exp = el('div', { class: 'ka-exp mx-exp' },
-        el('span', { class: 'exp-badge', text: 'Experimental' }),
-        el('p', { class: 'hint', text: FAM.note }));
+      // same note row as the F75's experimental Keys page; the title row is gone (the tabs and the picture say where you are).
+      // A model with no note (the F75 Max) has no row at all.
+      refs.exp = FAM.note
+        ? el('div', { class: 'ka-exp mx-exp' },
+          el('span', { class: 'exp-badge', text: 'Experimental' }),
+          el('p', { class: 'hint', text: FAM.note }))
+        : null;
 
       // The F75 Max's screen cards (maxscreen-ui.js): both go on the Lighting page below.
       if (screenEditor) screenEditor.stop();
@@ -531,10 +630,16 @@
             el('p', { class: 'hint', id: 'mxPkHint' }))));
 
       // ---- keyboard
-      const keyboard = FAM.hasSettings ? buildSettingsPage() : buildInfoPage();
+      // The Keyboard tab is key assignment and nothing else; the keyboard's settings (key response, sleep, key locks, or the F75 HE's
+      // information) are on Settings > Keyboard.
+      refs.settings = FAM.hasSettings ? buildSettingsPage() : buildInfoPage();
+      mountSettings(refs.settings);
+      const kc = buildKeyCard();
+      KUI = kc ? kc.ui : null;
+      const keyboard = el('div', { id: 'mxKeyboard' }, kc ? kc.node : el('p', { class: 'hint', text: 'Key assignment is not available in this window.' }));
 
       refs.status = el('p', { class: 'hint mx-status', id: 'mxStatus', role: 'status', 'aria-live': 'polite' });
-      root.append(refs.exp, lighting, perkey, keyboard, tft, refs.status);
+      root.append(...[refs.exp, lighting, perkey, keyboard, tft, refs.status].filter(Boolean));
       refs.sections = { lighting, perkey, keyboard, tft };
     }
 
@@ -696,7 +801,7 @@
      * and the effect shows its still moment. A key you press on your own keyboard lights too, with the effects that answer key presses.
      */
     function makePaint() {
-      if (tab === 'perkey') return (k) => max.keyColors.get(k.led) || null; // painting always shows its colours
+      if (tab === 'perkey' || keysTab()) return (k) => max.keyColors.get(k.led) || null; // painting and key assignment always show the painted colours
       const l = max.lighting;
       if (!max.present || l.mode === 0) return null;
       if (l.mode === 1 && !l.colorful) {
@@ -728,16 +833,17 @@
     /** The state the shared picture is drawn from (what app.js previewState() gives for the F75): this keyboard's lighting, as `paint`. */
     function previewState() {
       const perkey = tab === 'perkey';
+      const keys = keysTab(); // key assignment: the board is drawn flat with what each key does written on it
       return {
         mode: 0, // the F75's own effect numbers do not apply: `paint` says what each key shows
         speed: 2,
         colorIndex: 7,
         palette: [],
         colors: null,
-        legends: null,
+        legends: keys ? KUI.legends() : null,
         brightness: brightShare() * 4, // the picture's scale is 0..4 whatever the keyboard offers
-        dim: !stillPicture() && !perkey && (!max.present || max.lighting.mode === 0), // Live: dark while the lights are off. Picture shows what it has
-        selection: perkey ? sel : NO_KEYS,
+        dim: !stillPicture() && !perkey && !keys && (!max.present || max.lighting.mode === 0), // Live: dark while the lights are off. Picture shows what it has
+        selection: perkey ? sel : keys ? KUI.selection() : NO_KEYS,
         paint: makePaint(),
       };
     }
@@ -747,7 +853,7 @@
       const view = getView();
       if (!view) return;
       if (ctx.stage) ctx.stage(LAYOUT_ID);
-      view.opts.flat = tab === 'perkey';
+      view.opts.flat = tab === 'perkey' || keysTab();
       view.setState(previewState());
     }
 
@@ -762,8 +868,13 @@
         refreshPerkey();
       }
     };
-    const picking = () => active && tab === 'perkey';
+    const picking = () => active && (tab === 'perkey' || keysTab());
     function pick(k, e, phase) {
+      if (keysTab()) {
+        // key assignment: a click picks the key whose card is edited; nothing is dragged
+        if (phase === 'down' && k && !max.busy) KUI.pick(k);
+        return;
+      }
       if (!picking()) return;
       if (phase === 'up') {
         drag = null;
@@ -832,7 +943,7 @@
     function renderInfo() {
       const i = max.info;
       const set = (id, text) => {
-        const n = $(id);
+        const n = $s(id);
         if (n) n.textContent = text;
       };
       const hex4 = (v) => v.toString(16).padStart(4, '0');
@@ -930,12 +1041,13 @@
       if (FAM.hasSettings) {
         const s = max.settings;
         setSeg(refs.resp, s.response - 1);
-        $('#mxRespVal').textContent = `Level ${s.response} of 5`;
-        [...$('#mxMeterResp').children].forEach((tick, i) => tick.classList.toggle('on', i < s.response));
-        $('#mxRespNote').textContent = `${MX.RESPONSE_NOTES[s.response]} Raise it if keys double-type.`;
+        $s('#mxRespVal').textContent = `Level ${s.response} of 5`;
+        $s('#mxRespNote').textContent = `${MX.RESPONSE_NOTES[s.response]} Raise it if keys double-type.`;
         refs.sleep.value = String(s.sleep);
         for (const k of ['winLock', 'altF4Lock', 'altTabLock', 'fnSwitch']) refs[k].setAttribute('aria-checked', s[k] ? 'true' : 'false');
       } else renderInfo();
+
+      if (KUI) KUI.render();
 
       // apply buttons and the status line
       const free = can();
@@ -980,7 +1092,7 @@
         $$('batChip').dataset.s = p === null ? '' : p <= 15 ? 'bad' : p < 40 ? 'warn' : 'ok';
         $$('batChip').title = max.demo ? 'Battery of the demo keyboard (simulated)' : max.dongle ? 'Battery, read through the 2.4G dongle' : 'The USB-C cable has no battery report. Use the 2.4G dongle to see the level.';
       }
-      if ($$('batFill')) $$('batFill').style.width = `${p === null ? 0 : (12.6 * p) / 100}px`;
+      if ($$('batFill')) $$('batFill').style.width = `${p === null ? 0 : p}%`;
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -1018,6 +1130,13 @@
 
     /** Takes this screen's pieces out of the shared panel and the picture (the next keyboard builds its own). */
     function unbuild() {
+      if (KUI) {
+        KUI.clearPending();
+        KUI.ka.reset();
+        KUI = null;
+      }
+      clearTimeout(kuiTimer);
+      kuiTimer = 0;
       if (screenEditor) {
         screenEditor.stop();
         screenEditor = null;
@@ -1027,6 +1146,7 @@
         screenCard = null;
       }
       root.textContent = '';
+      if (refs.settings) refs.settings.remove(); // the keyboard's section of Settings > Keyboard goes with it
       for (const k of Object.keys(refs)) delete refs[k];
     }
 
@@ -1185,7 +1305,7 @@
       const job = max.job;
       if (max.busy && job) {
         linkQuiet = !!job.quiet;
-        link(linkQuiet ? 'rx' : 'tx', linkQuiet ? 'Reading battery' : job.name === 'read' ? 'Reading' : 'Sending');
+        link(linkQuiet ? 'rx' : 'tx', linkQuiet ? (job.name === 'read keys' ? 'Reading keys' : 'Reading battery') : job.name === 'read' ? 'Reading' : 'Sending');
       } else if (!max.busy && linkQuiet !== null) {
         if (linkQuiet) link(''); // a send is followed by its 'result', which flashes done or failed
         linkQuiet = null;

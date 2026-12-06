@@ -131,8 +131,15 @@ No keyboard? Try the demo: click the Aula logo, choose **Demo keyboards**, then 
 | Per-key RGB | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Live preview of your model | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Battery level | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Key assignment (experimental) | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Key assignment (experimental) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Tested by the author | ✅ | ❌ | ❌ | ✅ | ✅ |
+
+**Key assignment on the F75 Max and F75 HE** (experimental)
+
+Both have it on their **Keyboard** tab: click a key on the picture, choose what it does, press Apply. The Fn key is never changed. The keyboard's own settings (the F75 Max's key response, sleep and key locks, the F75 HE's info) are in **Settings > Keyboard**.
+
+- **F75 HE**: the app reads the keyboard's key table, changes only the keys you picked, writes the table back and reads it again to check. Reading was checked against a real F75 HE (its factory keys decode correctly in the tests); *writing* a key table has not been seen working on a real one, nor has the Fn layer. Keys the app does not know (the keyboard's own function keys, dynamic keystrokes, SOCD, mouse buttons) are shown and never overwritten. Keys that read as "Factory default" (the F-row, on the keyboard that was checked) can be given a key and put back with Restore. There is no "disable key": its bytes are not known.
+- **F75 Max**: the keyboard cannot be read, so the app keeps its own record of the keys you changed and writes a whole layer from it (a zero record means "keep the factory key", so only your changes are written). It cannot check the result, and a layer it writes replaces key changes made in other programs on that layer. It needs the USB-C cable (the 2.4G dongle carries 32 bytes at a time; a layer is 576). The byte layout comes from the public notes of the vendor driver (rexdotsh/aula-f75-max-screen, VitalyArt/Aula-F75-Max-Driver) and has not been tried on a real F75 Max by the author.
 
 **By connection**
 
@@ -141,7 +148,7 @@ No keyboard? Try the demo: click the Aula logo, choose **Demo keyboards**, then 
 | Lighting effects and per-key RGB | ✅ | ✅ | ❌ |
 | F75 Max screen cover | ❌ | ✅ | ❌ |
 | F75 Max TFT Editor tab | ❌ | ✅ | ❌ |
-| Key assignment (experimental; F75, F75 Pro, F87) | ✅ | ✅ | ❌ |
+| Key assignment (experimental; the F75 Max needs the USB-C cable) | ✅ | ✅ | ❌ |
 | Battery level | ✅ | ❌ | ✅ |
 | Charging indicator | ✅ | ✅ | ❌ |
 | Low and fully charged alerts | ✅ | ❌ | ✅ |
@@ -173,7 +180,16 @@ All pictures show the Liquid glass UI over a background photo, with a simulated 
 
 - Close the official AULA driver. Only one program can use the keyboard at a time.
 - Lighting works over the 2.4G dongle (best) or USB-C cable. Bluetooth only gives the battery level.
+- **F75 Max screen over the 2.4G dongle** is not possible yet: nothing known says how a picture reaches the keyboard that way. **Settings > Debugging > F75 Max screen > Check the screen** shows whether the dongle offers an interface for pictures (it only reads, it sends nothing). Save the compatibility report there and send it on Discord.
 - The red low-battery light is written by the app, so it only works while Aula Control is running. Hidden in the tray is fine; if you quit the app, nothing watches the battery. Turn on **Start with Windows** in Settings, App to keep it running. Hover the tray icon to see what the app uses right now (CPU and memory, measured by Electron).
+
+## Traffic recorder (for bug reports)
+
+- Always on: every report between a program and the keyboard, both ways, on the 2.4G dongle and the USB-C cable (F75, F75 Max, F75 HE). It keeps recording while the window is in the background or hidden in the tray.
+- Files are in the app's data folder, `captures/`, one text file per run (`aula-capture-<date>_<time>.txt`). Old ones are deleted past 40 files or 120 MB. Keystrokes are never recorded, only AULA's vendor interfaces.
+- **Settings > Debugging > Traffic recorder**: switch it off, open the folder, save a copy, see the last lines. Send the newest file on Discord. **Save compatibility report** includes its last 200 lines.
+- **Open official driver and record** opens AULA's web driver (hub.aulacn.com) in its own window and records everything it sends. Aula Control lets go of the keyboard while that window is open.
+- A native AULA program on the computer cannot be recorded fully: only what the keyboard answers it is seen (**Also listen to other programs**), not what it sends. Use the web driver for a complete picture.
 
 ---
 

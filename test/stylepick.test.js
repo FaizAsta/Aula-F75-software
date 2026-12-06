@@ -119,7 +119,7 @@ test('stylepick.js is loaded before app.js and home.js, and the style sheet befo
 // ------------------------------------------------------------------------------------------------ the flow
 
 test('Start opens the question when it is owed, and the devices when it is not', () => {
-  assert.match(home, /go\(A\.styleOwed && A\.styleOwed\(\) \? 'style' : 'devices'\)/);
+  assert.match(home, /A\.styleOwed && A\.styleOwed\(\) \? 'style' : 'devices'\)/, 'Start, and the language question, go to the UI question only when it is owed');
   assert.match(home, /if \(name === 'style'\) openStyle\(\)/);
 });
 
@@ -164,7 +164,7 @@ test('app.js keeps the answer in the saved settings and exposes the three calls 
 
 test('the style sheets know the new screen and keep the Back button on it', () => {
   assert.match(homeCss, /\.home:not\(\[data-screen="style"\]\) \.scr-style/);
-  assert.match(homeCss, /\.home:not\(\[data-screen="devices"\]\):not\(\[data-screen="style"\]\) \.hm-back/, 'Back is shown on the question too');
+  assert.match(homeCss, /\.home:not\(\[data-screen="devices"\]\):not\(\[data-screen="style"\]\):not\(\[data-screen="language"\]\) \.hm-back/, 'Back is shown on the question too (and on the language question before it)');
   assert.match(homeCss, /\.home:not\(\[data-screen="style"\]\) \.scr-style \*/, 'its animations pause while it is not on screen');
 });
 

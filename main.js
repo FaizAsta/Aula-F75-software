@@ -15,6 +15,9 @@ const { usageLine } = require('./usage');
 const { createNowPlaying } = require('./nowplaying');
 const whatsNew = require('./src/js/whatsnew.js');
 const supportLinks = require('./src/js/support-links.js');
+const captureFmt = require('./src/js/capture-format.js');
+const { createStore } = require('./capture-store');
+const { createOfficialDriver } = require('./official-driver');
 
 // USB IDs the app is allowed to open through WebHID, plus any HID device whose name says AULA, F75 (which includes the F75 Pro) or F87.
 const KNOWN_IDS = [
@@ -75,7 +78,8 @@ function frostWanted() {
 
 // ------------------------------------------------------------------ settings
 
-const DEFAULTS = { closeToTray: true, openAtLogin: false, startMinimized: false, autoUpdate: true };
+// captureOn / capturePassive: the traffic recorder (see "traffic recorder" below). On unless the person turns it off.
+const DEFAULTS = { closeToTray: true, openAtLogin: false, startMinimized: false, autoUpdate: true, captureOn: true, capturePassive: true };
 let settings = { ...DEFAULTS };
 const settingsFile = () => path.join(app.getPath('userData'), 'host-settings.json');
 
@@ -132,11 +136,18 @@ function prepareWhatsNew() {
   }
 }
 
-// At every start: forget the copies of videos the person no longer uses (a copy that could not be deleted while it was playing).
+// The kept background files the page still wants: the recently used list (pictures, videos, GIFs) and the video in use now.
+function keptBgNames() {
+  const mem = loadMemory();
+  const names = bgLib.parseRecent(mem['aula.bgRecent'], Infinity);
+  if (bgLib.isVideoName(mem['aula.bgVideo'])) names.push(mem['aula.bgVideo']);
+  return names;
+}
+
+// At every start: forget the copies the person no longer uses (a copy that could not be deleted while it was playing).
 function tidyBgVideos() {
   try {
-    const keep = loadMemory()['aula.bgVideo'];
-    bgVideo.tidy(bgVideoDir(), bgLib.isVideoName(keep) ? keep : '').catch(() => {});
+    bgVideo.tidy(bgVideoDir(), keptBgNames()).catch(() => {});
   } catch (_) {
     /* nothing to tidy */
   }
@@ -209,6 +220,77 @@ function loginState() {
 function publicSettings() {
   const login = loginState();
   return { ...settings, openAtLogin: login.openAtLogin, loginBlocked: login.blocked };
+}
+
+// ------------------------------------------------------------ traffic recorder
+// Every report between the app (or the official AULA driver, in its own window) and the keyboard, written to a text file in the app's
+// data folder (captures/) as it happens: the page sends batches of records (src/js/capture.js), this side turns them into lines
+// (src/js/capture-format.js) and appends them to disk straight away (capture-store.js). It runs whether or not the window is in focus
+// or hidden in the tray, because it lives here and not in the window. The window's own focus, tray and power changes are written
+// from here too, so a gap in the traffic can be told from a link that stopped working.
+
+let capStore = null;
+let capFmt = null;
+let official = null;
+
+const captureDir = () => path.join(app.getPath('userData'), 'captures');
+
+function captureStart() {
+  const startedAt = Date.now();
+  capFmt = captureFmt.createFormatter({ startedAt });
+  capStore = createStore({
+    dir: captureDir(),
+    header: (part, t) =>
+      captureFmt.header({
+        app: 'Aula Control',
+        version: app.getVersion(),
+        system: `${os.type()} ${os.release()} ${os.arch()}, Electron ${process.versions.electron}, Chromium ${process.versions.chrome}`,
+        part,
+        startedAt: t,
+      }),
+  });
+  official = createOfficialDriver({
+    electron: { BrowserWindow, session, dialog },
+    isAulaHid,
+    write: (rec) => captureWrite([rec], true),
+    onState: (state) => {
+      if (win && !win.isDestroyed()) win.webContents.send('capture:official-state', state);
+    },
+    preload: path.join(__dirname, 'official-preload.js'),
+    icon: ICON,
+  });
+  if (settings.captureOn) {
+    capStore.begin();
+    hostNote(`Aula Control ${app.getVersion()} started${process.argv.includes('--hidden') ? ' (hidden in the tray)' : ''}`);
+  }
+}
+
+/** Turns records into lines and appends them. `force` writes even while recording is switched off (the official driver window). */
+function captureWrite(records, force) {
+  if (!capStore || !capFmt || (!settings.captureOn && !force)) return;
+  let text = '';
+  for (const r of records) text += capFmt.line(r);
+  text += capFmt.flush();
+  if (text) capStore.write(text);
+}
+
+/** A remark from this side of the app (window focus, tray, power) as a line in the capture. */
+function hostNote(x) {
+  captureWrite([{ k: 'note', src: 'host', t: Date.now(), x }]);
+}
+
+function captureStatus() {
+  return {
+    on: !!settings.captureOn,
+    passive: !!settings.capturePassive,
+    file: capStore && capStore.file ? path.basename(capStore.file) : '',
+    folder: captureDir(),
+    bytes: capStore ? capStore.bytes : 0,
+    total: capStore ? capStore.totalBytes() : 0,
+    files: capStore ? capStore.list().length : 0,
+    error: capStore ? capStore.error : '',
+    official: !!official && official.isOpen(),
+  };
 }
 
 // -------------------------------------------------------------------- window
@@ -334,6 +416,8 @@ function createWindow() {
     shownTimer = setTimeout(sendShown, 600);
   };
   for (const ev of ['hide', 'minimize', 'show', 'restore']) win.on(ev, sendShownSoon);
+  // The recorder notes these from here, so the file says when the window lost focus or went to the tray whatever the page was doing.
+  for (const [ev, text] of [['focus', 'window in focus'], ['blur', 'window out of focus'], ['hide', 'window hidden (tray)'], ['show', 'window shown'], ['minimize', 'window minimized'], ['restore', 'window restored']]) win.on(ev, () => hostNote(text));
 
   // The page swaps its maximize / restore icon, so tell it whenever that changes.
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, sendWinState);
@@ -402,15 +486,17 @@ function setupHidPermissions() {
 function watchPower() {
   for (const kind of ['resume', 'unlock-screen']) {
     powerMonitor.on(kind, () => {
+      hostNote(`power: ${kind}`);
       if (win && !win.isDestroyed()) win.webContents.send('host:power', kind);
     });
   }
+  for (const kind of ['suspend', 'lock-screen', 'on-ac', 'on-battery']) powerMonitor.on(kind, () => hostNote(`power: ${kind}`));
 }
 
 // ------------------------------------------------------------------- updates
 // Asks GitHub for the latest release of the repository named in package.json ("aulaControl.updateRepo"). When it is newer
-// than this version the page shows the update dialog. A beta (1.5.3-beta.1) is offered newer betas, shown with their beta
-// part (1.5.3-beta.2), and the final release; a stable version is never offered a beta (see updater.js). The installed Windows build downloads the installer and runs it;
+// than this version the page shows the update dialog. Only stable releases are ever offered: a pre-release (beta) never shows an
+// update icon or popup, not even to someone who runs a beta, who is still offered the final release (see updater.js). The installed Windows build downloads the installer and runs it;
 // the portable file and other systems open the release page instead, because a running file cannot replace itself.
 
 const UPDATE_REPO = updater.parseRepo(pkg.aulaControl && pkg.aulaControl.updateRepo);
@@ -614,7 +700,7 @@ function registerIpc() {
     }
   });
 
-  // Video backgrounds (live wallpapers). The page never sends a path: the person picks the file in a dialog opened here, it is
+  // Picture and video backgrounds (live wallpapers). The page never sends a path: the person picks the file in a dialog opened here, it is
   // copied into the app's own folder (bgvideo.js) and only its new name goes back. The page asks for the folder's address once,
   // before it draws (preload.js), and builds the address of the video from it, only for names that pass the same check.
   ipcMain.on('host:bg-video-base', (e) => {
@@ -624,26 +710,56 @@ function registerIpc() {
       e.returnValue = '';
     }
   });
-  ipcMain.handle('host:pick-bg-video', async () => {
+  // One dialog for both kinds: a still picture comes back as its bytes (the page shrinks and keeps it like before), a video or an
+  // animated GIF is copied into the app's folder and only its new name comes back. Either way the page gets no path.
+  ipcMain.handle('host:pick-bg', async () => {
     if (!win || bgVideoBusy) return { ok: false, canceled: true };
     bgVideoBusy = true;
     try {
       const res = await dialog.showOpenDialog(win, {
-        title: 'Choose a background video',
+        title: 'Choose a background picture or video',
         properties: ['openFile'],
-        filters: [{ name: 'Video or animated picture', extensions: bgLib.VIDEO_EXTENSIONS }],
+        filters: [
+          { name: 'Pictures, videos and animated GIFs', extensions: [...bgLib.IMAGE_EXTENSIONS, ...bgLib.VIDEO_EXTENSIONS] },
+          { name: 'Pictures', extensions: bgLib.IMAGE_EXTENSIONS },
+          { name: 'Videos and animated GIFs', extensions: bgLib.VIDEO_EXTENSIONS },
+        ],
       });
       if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
-      return await bgVideo.importVideo(res.filePaths[0], bgVideoDir());
+      const file = res.filePaths[0];
+      if (bgLib.isImageFileName(path.basename(file))) {
+        const img = await bgVideo.readImage(file);
+        return img.ok ? { ok: true, kind: 'image', type: img.type, data: img.data } : img;
+      }
+      const vid = await bgVideo.importVideo(file, bgVideoDir());
+      return vid.ok ? { ok: true, kind: 'video', name: vid.name } : vid;
     } catch (_) {
-      return { ok: false, error: 'Could not use that video.' };
+      return { ok: false, error: 'Could not use that file.' };
     } finally {
       bgVideoBusy = false;
     }
   });
-  // Deletes the kept videos except the one the page is using now ('' = none). Best effort; the next start does it again.
+  // A picture the page already shrunk (WebP bytes) is kept as a file, so it can be offered again among the recently used backgrounds.
+  // Only the new name goes back. The page can later ask for the picture by that name; no path is ever sent either way.
+  ipcMain.handle('host:save-bg-picture', async (_e, bytes) => {
+    try {
+      return await bgVideo.savePicture(bytes, bgVideoDir());
+    } catch (_) {
+      return { ok: false, error: 'Could not keep that picture.' };
+    }
+  });
+  ipcMain.handle('host:read-bg-picture', async (_e, name) => {
+    try {
+      return await bgVideo.readPicture(name, bgVideoDir());
+    } catch (_) {
+      return { ok: false, error: 'Could not open that picture.' };
+    }
+  });
+  // Deletes the kept files (videos, GIFs, pictures) except the ones the page still wants: a name or a list of names ('' = none). Best
+  // effort; the next start does it again.
   ipcMain.handle('host:tidy-bg-video', async (_e, keep) => {
-    await bgVideo.tidy(bgVideoDir(), bgLib.isVideoName(keep) ? keep : '');
+    const list = (Array.isArray(keep) ? keep : [keep]).filter((n) => bgLib.isRecentName(n));
+    await bgVideo.tidy(bgVideoDir(), list);
     return true;
   });
 
@@ -674,6 +790,68 @@ function registerIpc() {
     if (!memoryKeyOk(key)) return;
     delete loadMemory()[key];
     saveMemory();
+  });
+
+  // Traffic recorder. Only the app's own window may use these; the official driver's page has two channels of its own (below).
+  const fromApp = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents;
+  ipcMain.on('capture:append', (e, records) => {
+    if (!fromApp(e) || !Array.isArray(records)) return;
+    const clean = [];
+    for (const r of records.slice(0, 2000)) {
+      const c = captureFmt.sanitize(r, 'app');
+      if (c) clean.push(c);
+    }
+    captureWrite(clean);
+  });
+  ipcMain.handle('capture:status', (e) => (fromApp(e) ? captureStatus() : null));
+  ipcMain.handle('capture:set', (e, patch) => {
+    if (!fromApp(e)) return null;
+    if (typeof patch?.passive === 'boolean' && patch.passive !== settings.capturePassive) {
+      settings.capturePassive = patch.passive;
+      hostNote(`listening on every AULA interface switched ${patch.passive ? 'on' : 'off'}`);
+    }
+    if (typeof patch?.on === 'boolean' && patch.on !== settings.captureOn) {
+      if (!patch.on) hostNote('recording switched off');
+      settings.captureOn = patch.on;
+      if (patch.on && capStore) {
+        capStore.begin();
+        hostNote('recording switched on');
+      }
+    }
+    saveSettings();
+    return captureStatus();
+  });
+  ipcMain.handle('capture:tail', (e, n) => (fromApp(e) && capStore ? capStore.tail(Math.max(10, Math.min(2000, Number(n) || 300))) : ''));
+  ipcMain.handle('capture:open-folder', async (e) => {
+    if (!fromApp(e)) return false;
+    try {
+      fs.mkdirSync(captureDir(), { recursive: true });
+      return !(await shell.openPath(captureDir()));
+    } catch (_) {
+      return false;
+    }
+  });
+  // One file of this run (every part joined, the end of it when it is very big), for sending to a developer.
+  ipcMain.handle('capture:save-copy', async (e) => {
+    if (!fromApp(e) || !capStore) return false;
+    const res = await dialog.showSaveDialog(win, { defaultPath: `aula-traffic-capture-${new Date().toISOString().slice(0, 10)}.txt` });
+    if (res.canceled || !res.filePath) return false;
+    fs.writeFileSync(res.filePath, capStore.readSession());
+    return true;
+  });
+  ipcMain.handle('capture:clear-old', (e) => (fromApp(e) && capStore ? capStore.clearOld() : 0));
+  ipcMain.handle('capture:official-open', (e) => {
+    if (!fromApp(e) || !official) return { ok: false };
+    return official.open();
+  });
+  ipcMain.on('capture:official-close', (e) => {
+    if (fromApp(e) && official) official.close();
+  });
+  ipcMain.on('capture:official-record', (e, rec) => {
+    if (official) official.accept(e.sender, rec);
+  });
+  ipcMain.on('capture:hook-source', (e) => {
+    e.returnValue = official && official.isSender(e.sender) ? official.hookSource() : '';
   });
 
   // Caption buttons are drawn by the page, so the page asks us to act on the window.
@@ -757,16 +935,24 @@ function registerIpc() {
 
 // ----------------------------------------------------------------- lifecycle
 
-app.on('second-instance', showWindow);
+app.on('second-instance', () => {
+  hostNote('a second copy of the app was started; its window was brought forward instead');
+  showWindow();
+});
 app.on('before-quit', () => {
   quitting = true;
   nowPlaying.stop();
+  if (capStore) {
+    hostNote('Aula Control is quitting');
+    capStore.close();
+  }
 });
 
 if (gotLock) app.whenReady().then(() => {
   app.setAppUserModelId('com.aulacontrol.app');
   Menu.setApplicationMenu(null); // no default menu, so Ctrl+R / F5 reach the app's own Refresh instead of reloading the window
   loadSettings();
+  captureStart();
   prepareWhatsNew();
   tidyBgVideos();
   applyLoginItem();

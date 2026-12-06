@@ -159,21 +159,30 @@
         usagePage: '0x' + c.usagePage.toString(16).padStart(4, '0'),
         usage: '0x' + c.usage.toString(16).padStart(2, '0'),
         reports: reportSizes(c),
+        page: c.usagePage, // the same usage page as a number, and the report sizes as numbers: for code that has to compare them (Max.screenReach)
+        io: reportList(c),
       })),
     };
   }
 
   /**
-   * The report ids and sizes a collection declares, e.g. "in 0x13:19B  out 0x13:19B  feature 0x00:519B". Read from the
+   * The report ids and sizes a collection declares, as numbers: { in: [{ id, bytes }], out: [...], feature: [...] }. Read from the
    * descriptor the device already published, so describing a device sends it nothing.
    */
-  function reportSizes(c) {
-    const one = (label, list) =>
+  function reportList(c) {
+    const one = (list) =>
       (list || []).map((r) => {
         const bits = (r.items || []).reduce((n, i) => n + (i.reportSize || 0) * (i.reportCount || 0), 0);
-        return `${label} 0x${(r.reportId || 0).toString(16).padStart(2, '0')}:${Math.ceil(bits / 8)}B`;
+        return { id: r.reportId || 0, bytes: Math.ceil(bits / 8) };
       });
-    return [...one('in', c.inputReports), ...one('out', c.outputReports), ...one('feature', c.featureReports)].join('  ');
+    return { in: one(c.inputReports), out: one(c.outputReports), feature: one(c.featureReports) };
+  }
+
+  /** The same as one line of text, e.g. "in 0x13:19B  out 0x13:19B  feature 0x00:519B". */
+  function reportSizes(c) {
+    const io = reportList(c);
+    const text = (label, list) => list.map((r) => `${label} 0x${r.id.toString(16).padStart(2, '0')}:${r.bytes}B`);
+    return [...text('in', io.in), ...text('out', io.out), ...text('feature', io.feature)].join('  ');
   }
 
   /** Everything WebHID has been allowed to see, for the Diagnostics page. */

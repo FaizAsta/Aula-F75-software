@@ -87,8 +87,8 @@
 .hm-back .ico { transition: transform 0.25s var(--spring); }
 .hm-back:hover .ico { transform: translateX(-3px); }
 .start-btn:active svg { transform: translateX(10px); }
-.pill-btn .bat-ico { transition: transform 0.35s var(--spring); }
-.pill-btn:hover .bat-ico { transform: scale(1.1) rotate(-4deg); }
+.pill-btn .bat-track { transition: transform 0.35s var(--spring); }
+.pill-btn:hover .bat-track { transform: scale(1.08); }
 .hm-dev-ico { transition: transform 0.35s var(--spring), background 0.2s; }
 .hm-dev:hover .hm-dev-ico { transform: scale(1.1) rotate(-5deg); background: rgb(var(--ink) / 0.12); }
 .swatch { transition: transform 0.2s var(--spring), box-shadow 0.2s; }

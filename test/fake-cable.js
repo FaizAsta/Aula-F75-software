@@ -37,7 +37,7 @@ class CableKeyboard {
     this.led[0x7f] = 0xa5;
     P.setMode(this.led, 3);
     this.led[P.OFF.SLEEP] = 10;
-    for (let slot = 0; slot < 19; slot++) {
+    for (let slot = 0; slot < 32; slot++) {
       this.led[P.slotByte(slot, 0)] = 4;
       this.led[P.slotByte(slot, 1)] = (2 << 4) | 7;
     }

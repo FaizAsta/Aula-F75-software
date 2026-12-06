@@ -84,7 +84,7 @@ test('the page wrote only lighting frames while it clicked: no per-key table, no
   assert.ok(writes.every((t) => t.bytes[1] === 0x23), 'only 0x23 went out (reads of the per-key table aside)');
   const cmds = new Set(TX.map((t) => t.bytes[1]));
   assert.deepEqual([...cmds].sort((a, b) => a - b), [0x10, 0x12, 0x13, 0x14, 0x23], 'every command in the whole capture');
-  assert.ok([...cmds].every((c) => c === 0x12 || H.SAFE.has(c)), 'all but the key-map read are commands this app is allowed to send');
+  assert.ok([...cmds].every((c) => H.SAFE.has(c)), 'every command the page used is one this app is allowed to send (the key-map read, 0x12, is part of key assignment now)');
 });
 
 // ------------------------------------------------------------------------------------------------------ effects

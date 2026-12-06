@@ -51,40 +51,40 @@ const fakeRenderer = () => {
   return r;
 };
 
-test('glass.js: there is no GPU type: Realistic is the one the graphics card draws, and a saved gpu is Realistic', () => {
-  assert.deepStrictEqual([...loadGlass({ style: 'glass' }).G.TYPES], ['normal', 'realistic']);
-  assert.strictEqual(loadGlass({ style: 'glass', glassType: 'realistic' }).G.type(), 'realistic');
-  assert.strictEqual(loadGlass({ style: 'glass', glassType: 'gpu' }).G.type(), 'realistic', 'an older saved choice is kept as Realistic');
-  assert.strictEqual(loadGlass({ style: 'glass', glassType: 'GPU' }).G.type(), 'normal');
-  assert.strictEqual(loadGlass({ style: 'glass' }).G.type(), 'normal', 'and it is chosen only when asked for');
+test('glass.js: there is no GPU type and no Normal type: Realistic is the only glass, the graphics card draws it, and a saved glassType is ignored', () => {
+  const r = fakeRenderer();
+  for (const saved of [undefined, 'realistic', 'gpu', 'GPU', 'normal']) {
+    const { G } = loadGlass({ style: 'glass', glassType: saved }, () => r.api);
+    assert.strictEqual(G.gpuActive(), true, `glassType ${saved}: drawn by the graphics card`);
+    assert.strictEqual(G.type, undefined, 'there is no type to ask for');
+  }
 });
 
-test('glass.js: Realistic starts the renderer and marks <html>; leaving it stops the renderer', () => {
+test('glass.js: Realistic starts the renderer and marks <html>; Refraction at 0 (nothing to bend) stops the renderer', () => {
   const r = fakeRenderer();
-  const { G, classes } = loadGlass({ style: 'glass', glassType: 'realistic' }, () => r.api);
+  const { G, classes } = loadGlass({ style: 'glass' }, () => r.api);
   assert.strictEqual(G.gpuActive(), true);
   assert.strictEqual(classes.has('glass-gpu'), true);
-  G.setType('normal');
+  G.setParams({ amount: 0 });
   assert.strictEqual(G.gpuActive(), false);
   assert.strictEqual(classes.has('glass-gpu'), false);
   assert.strictEqual(r.destroyed, 1, 'the renderer was destroyed');
 });
 
 test('glass.js: no renderer (no WebGL) means Realistic is drawn with SVG filters, not a broken page', () => {
-  const { G, classes } = loadGlass({ style: 'glass', glassType: 'realistic' }, () => null);
-  assert.strictEqual(G.type(), 'realistic', 'the choice is kept');
+  const { G, classes } = loadGlass({ style: 'glass' }, () => null);
   assert.strictEqual(G.gpuActive(), false);
   assert.strictEqual(G.gpuFailed(), true);
   assert.strictEqual(classes.has('glass-gpu'), false);
-  const none = loadGlass({ style: 'glass', glassType: 'realistic' }); // glass-gpu.js not loaded at all
+  const none = loadGlass({ style: 'glass' }); // glass-gpu.js not loaded at all
   assert.strictEqual(none.G.gpuActive(), false);
 });
 
-test('glass.js: Normal glass and Refraction 0 never start the renderer', () => {
+test('glass.js: Refraction 0 and Classic never start the renderer', () => {
   let made = 0;
   const factory = () => { made++; return fakeRenderer().api; };
-  loadGlass({ style: 'glass', glassType: 'normal' }, factory);
-  loadGlass({ style: 'classic', glassType: 'realistic' }, factory);
+  loadGlass({ style: 'glass', glass: { blur: 2.5, bezel: 14, amount: 0, chroma: 30 } }, factory);
+  loadGlass({ style: 'classic' }, factory);
   assert.strictEqual(made, 0);
 });
 
@@ -114,4 +114,14 @@ test('glass-gpu.js: asks for WebGL2, tells glass.js when it cannot go on, and ha
   assert.ok(/destroy/.test(js));
   // an unreadable picture must lead to a fallback, never a black page
   assert.ok(/SecurityError|texImage2D/.test(js));
+});
+
+test('glass-gpu.js: the lens edge is read from the picture itself (crisp), the frost is a half-float blur and the colour fringe is five shifts', () => {
+  const js = src('js', 'glass-gpu.js');
+  assert.ok(/uniform sampler2D uRaw/.test(js) && /textureLod\(uRaw/.test(js), 'the rim reads the real picture');
+  assert.ok(/RGBA16F/.test(js) && /checkFramebufferStatus/.test(js), 'half-float blur targets, tested before use');
+  assert.ok(/vec3 CW\[5\]/.test(js) && /float CK\[5\]/.test(js), 'five-shift colour fringe');
+  assert.ok(/vec4 bspline\(/.test(js), 'bicubic read of the smaller blur textures');
+  // the half-float path must be optional: a card that cannot draw into it keeps working with 8-bit textures
+  assert.ok(/hdr && halfOK \? gl\.RGBA16F : gl\.RGBA8/.test(js));
 });

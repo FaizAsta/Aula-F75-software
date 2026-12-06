@@ -48,6 +48,12 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  function sameBytes(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
   /** Rejects with a CommError if `promise` has not settled in `ms`. WebHID calls can hang for good on Windows. */
   function withTimeout(promise, ms, message) {
     let tm;
@@ -171,11 +177,16 @@
     async _readAll(cmd, sub = 0, tries = 3, timeout = this.timeout) {
       this.queue = [];
       let pokes = 0;
+      // The fragments gathered so far, kept from one try to the next. The dongle drops a report now and then (it did so on three
+      // reads in a row just after a commit, each time a different one), and a try that is missing one fragment used to be thrown
+      // away whole, so the read failed although every fragment had arrived by the third try. A fragment that arrives again with
+      // other bytes means the block changed between the tries, so what was gathered is dropped and the read starts over from it.
+      let parts = new Map();
+      let total = 0;
       for (let attempt = 1; attempt <= tries; attempt++) {
         // The queue is only cleared before the first request. A slow keyboard can answer attempt 1 while attempt 2 is
         // going out, and throwing that reply away made a link that was merely slow look dead.
         await this._send(P.buildPacket(cmd, 1, 0, sub << 4));
-        const parts = new Map();
         let poked = false;
         for (;;) {
           const r = await this._recv(cmd, timeout);
@@ -186,11 +197,15 @@
           }
           const f = P.parseFragment(r);
           if (f.error) break;
-          parts.set(f.idx, f.data);
-          if (f.idx + 1 >= f.total) {
-            if (P.hasAllParts(parts, f.total)) return P.joinParts(parts, f.total); // every number 0 .. total-1, not just that many fragments
-            break;
+          const had = parts.get(f.idx);
+          if (f.total !== total || (had && !sameBytes(had, f.data))) {
+            parts = new Map();
+            total = f.total;
           }
+          parts.set(f.idx, f.data);
+          // Done the moment every number 0 .. total-1 is there (not just as many fragments as `total`), whichever try each came in.
+          if (P.hasAllParts(parts, f.total)) return P.joinParts(parts, f.total);
+          if (f.idx + 1 >= f.total) break; // the last one came and something is still missing: ask again
         }
         // poke(): the wait was cut short because the keyboard was just touched. The request goes out again at once and
         // does not use up a try (capped, so a stream of pokes cannot keep this going forever).

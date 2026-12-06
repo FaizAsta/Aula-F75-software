@@ -40,7 +40,7 @@ test('the README keeps its note about updating the screenshots when the UI chang
 test('every scene in scripts/screenshots.js writes pictures the README shows', () => {
   const src = fs.readFileSync(path.join(root, 'scripts', 'screenshots.js'), 'utf8');
   const written = new Set([...src.matchAll(/(?:snap\(\w+|sheet\()\s*,?\s*'([\w-]+)'/g)].map((m) => m[1] + '.png'));
-  assert.ok(written.size >= 15, `found ${written.size} pictures in the script`);
+  assert.ok(written.size >= 9, `found ${written.size} pictures in the script`);
   for (const f of written) assert.ok(used.has(f), `scripts/screenshots.js writes ${f}, which the README does not show`);
   for (const f of onDisk) assert.ok(written.has(f), `docs/screenshots/${f} is not made by scripts/screenshots.js, so it cannot be refreshed`);
 });

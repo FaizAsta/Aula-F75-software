@@ -32,7 +32,7 @@
       this.led[0x7f] = 0xa5;
       P.setMode(this.led, 3);
       this.led[P.OFF.SLEEP] = 10;
-      for (let slot = 0; slot < 19; slot++) {
+      for (let slot = 0; slot < 32; slot++) {
         this.led[P.slotByte(slot, 0)] = 4;
         this.led[P.slotByte(slot, 1)] = (2 << 4) | 7;
       }
@@ -63,6 +63,8 @@
     }
 
     _reply(cmd, total, idx, data, sub = 0) {
+      // dropReply(cmd, idx) -> true loses that report on the way to the host, as the dongle does now and then (right after a commit especially).
+      if (this.dropReply && this.dropReply(cmd, idx)) return;
       this._emit(P.buildPacket(cmd, total, idx, (sub << 4) | data.length, data));
     }
 
@@ -81,6 +83,25 @@
       p[6] = online ? 1 : 0;
       p[19] = P.checksum(p);
       this._emit(p);
+    }
+
+    /** The notice the real keyboard sends once it has saved something by itself: the same packet as the echo of a commit. */
+    pushSaveNotice() {
+      this._emit(P.buildSave());
+    }
+
+    /**
+     * Fn + a brightness key while Per-key is the effect: the effect's own brightness byte moves by `delta` (kept within 0..9), the keyboard saves and
+     * says so. `blank` models a keyboard that wipes its per-key colours when it re-applies the config after the key.
+     */
+    pressBrightnessKey(delta, { blank = false } = {}) {
+      const eff = P.effectOf(P.MODE_CUSTOM);
+      const next = Math.max(0, Math.min(9, P.getBrightness(this.led, eff) + delta));
+      // The real keyboard moves only the byte of the slot for its mode (0x62 for Per-key), not the one the app keeps equal to it.
+      this.led[P.slotByte(eff.brightSlot >= 0 ? eff.brightSlot : eff.slot, 0)] = next;
+      if (blank) this.colors = new Uint8Array(this.colors.length);
+      this.pushSaveNotice();
+      return next;
     }
 
     /** Takes a finished block. A config that still carries the apply flag is ignored, as on the real firmware. */

@@ -7,6 +7,8 @@
   if (!A || !home) return;
   const { session, prefs } = A;
   const W = window.AulaWebHID;
+  const LP = window.AulaLangPick || null; // langpick.js: the arrow-key order of the languages
+  const I18 = window.AulaI18n || null; // i18n.js: the languages the app has, and trying one on
   const SP = window.AulaStylePick || null; // stylepick.js: which UI is owed, and the arrow-key order of the choices
   const SPUI = window.AulaStylePickUI || null; // stylepick-ui.js: the options under the selected card and the live picture on it
   const $ = (s) => home.querySelector(s);
@@ -307,6 +309,7 @@
     }
     setHeavy(false);
     kick();
+    if (name === 'language') openLang();
     if (name === 'style') openStyle();
     if (name === 'devices') {
       openDevices();
@@ -327,11 +330,75 @@
     fire();
     setTimeout(() => {
       starting = false;
-      // Everybody who has not chosen a UI yet (a first install, or an update from a build without the question) is asked once,
-      // between Start and the device list. After that Start goes straight to the devices.
-      go(A.styleOwed && A.styleOwed() ? 'style' : 'devices');
+      // A first install is asked which language it speaks, then (like everybody who has not chosen a UI yet, which includes an update
+      // from a build without the question) which UI, between Start and the device list. After that Start goes straight to the devices.
+      go(A.langOwed && A.langOwed() ? 'language' : A.styleOwed && A.styleOwed() ? 'style' : 'devices');
     }, reduce ? 0 : 420);
   }
+
+  // ------------------------------------------------------------------- language choice (once, on a first install, after Start)
+
+  const lpCards = [];
+  let lpPick = 'en'; // the card that is selected; it is tried on at once, and only saved by Continue
+  let lpDone = false;
+  const lpBox = $('#lpCards');
+  const TICK = '<svg class="lp-tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.6 12.4l3 3 5.8-6.2"/></svg>';
+  const langCodes = () => (I18 ? I18.LANGS.map((l) => l.code) : ['en']);
+  // One card for each language the app has, named in its own language (the names are never translated).
+  if (I18 && lpBox) {
+    for (const l of I18.LANGS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lp-card';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', 'false');
+      b.tabIndex = -1;
+      b.setAttribute('data-lang-choice', l.code);
+      b.setAttribute('data-lock', '');
+      b.lang = l.code;
+      b.dir = l.dir;
+      b.innerHTML = `<span class="lp-name"></span>${TICK}`;
+      b.querySelector('.lp-name').textContent = l.name;
+      b.addEventListener('click', () => markLang(l.code, false));
+      b.addEventListener('dblclick', () => {
+        markLang(l.code, false);
+        confirmLang();
+      });
+      lpBox.append(b);
+      lpCards.push(b);
+    }
+  }
+
+  // Selects a card (a radio group with one tab stop, like the other choices) and tries that language on, so the question itself
+  // changes language as the person picks. Nothing is saved until Continue (silent: closing the window now asks again next time).
+  function markLang(code, focus) {
+    lpPick = code;
+    if (I18 && I18.lang !== code) I18.set(code, { silent: true });
+    for (const c of lpCards) {
+      const on = c.dataset.langChoice === code;
+      c.setAttribute('aria-checked', on ? 'true' : 'false');
+      c.tabIndex = on ? 0 : -1;
+      if (on && focus) c.focus({ preventScroll: true });
+    }
+  }
+  function openLang() {
+    lpDone = false;
+    markLang(A.langStart ? A.langStart() : 'en', false);
+    const on = lpCards.find((c) => c.dataset.langChoice === lpPick);
+    if (on) on.focus({ preventScroll: true }); // for the keyboard: arrows pick, Enter continues (a mouse click shows no focus ring)
+  }
+  // Keeps the language (saved), remembers that the question was answered, and carries on to the UI question (or the devices).
+  function confirmLang() {
+    if (screen !== 'language' || lpDone) return;
+    lpDone = true;
+    try {
+      A.chooseLang(lpPick);
+    } catch (_) {
+      /* the language could not be saved; it still applies for this run and Settings, App, Language has the choice */
+    }
+    go(A.styleOwed && A.styleOwed() ? 'style' : 'devices');
+  }
+  $('#lpGo').addEventListener('click', confirmLang);
 
   // ------------------------------------------------------------------- UI choice (once, after Start)
 
@@ -705,6 +772,19 @@
     } else if (screen === 'devices' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && slides.length > 1 && !e.altKey && !e.ctrlKey && !e.metaKey && !(e.target.closest && e.target.closest('input, select, textarea'))) {
       e.preventDefault();
       stepSlide(e.key === 'ArrowLeft' ? -1 : 1); // the same as the arrow buttons
+    } else if (screen === 'language' && !document.querySelector('.upd:not([hidden])')) {
+      // The same keys as the UI question: arrows move the choice, Enter continues, Escape goes back to Start (and is not an answer).
+      const t = e.target;
+      const here = t === document.body || t === document.documentElement || !!(t.closest && t.closest('.scr-lang'));
+      if (e.key === 'Escape') {
+        go('home');
+      } else if (here && LP && /^Arrow(Left|Up|Right|Down)$/.test(e.key)) {
+        e.preventDefault();
+        markLang(LP.step(langCodes(), lpPick, /Left|Up/.test(e.key) ? -1 : 1), true);
+      } else if (here && e.key === 'Enter') {
+        e.preventDefault();
+        confirmLang();
+      }
     } else if (screen === 'style' && !document.querySelector('.upd:not([hidden])')) {
       // Left / Up and Right / Down move the choice, Enter continues, Escape goes back to Start. Enter only counts from the
       // question itself (or from nowhere in particular), never from the Back, Support or Update buttons.

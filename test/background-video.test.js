@@ -41,7 +41,7 @@ test('the file picker offers videos and one animated picture, and checkVideoFile
   assert.deepEqual(BG.checkVideoFile('loop.webm', 1), { ok: true, ext: 'webm' });
   assert.deepEqual(BG.checkVideoFile('a.gif', 5), { ok: true, ext: 'gif' });
   assert.equal(BG.checkVideoFile('notes.txt', 100).ok, false);
-  assert.equal(BG.checkVideoFile('photo.png', 100).ok, false, 'a still picture goes through Choose picture instead');
+  assert.equal(BG.checkVideoFile('photo.png', 100).ok, false, 'a still picture is not a video: the one picker sends it down the picture path instead');
   assert.equal(BG.checkVideoFile('mp4', 100).ok, false, 'a name that only ends in the letters is not a video');
   assert.match(BG.checkVideoFile('a.mp4', 0).error, /empty/);
   assert.match(BG.checkVideoFile('a.mp4', BG.MAX_VIDEO + 1).error, /too big \(over 500 MB\)/);
@@ -160,19 +160,34 @@ test('tidy() deletes the kept videos except the one in use, and never touches an
 
 // ------------------------------------------------------------------ wiring
 
-test('the Theme page has the video picker and layer: the layer sits right behind the picture layer, inside the shell', () => {
+test('the Theme page has one picker for pictures and videos, and the video layer: the layer sits right behind the picture layer, inside the shell', () => {
   const html = read('src', 'index.html');
   const theme = html.indexOf('id="setpage-theme"');
   const debug = html.indexOf('id="setpage-debug"');
-  for (const id of ['bgVideoPick', 'bgVideoFile', 'bgVideoHint', 'bgVideoWarn']) {
+  for (const id of ['bgPick', 'bgFile', 'bgCustom', 'bgThumb']) {
     const i = html.indexOf(`id="${id}"`);
     assert.ok(i > theme && i < debug, `${id} is on the Theme page`);
   }
-  const warn = html.match(/<p class="hint caution" id="bgVideoWarn">([^<]*)<\/p>/);
-  assert.ok(warn, 'the video row has a warning note');
-  assert.match(warn[1], /GPU/, 'it says a video uses the GPU');
-  assert.ok(/4K/.test(warn[1]) && /2K/.test(warn[1]) && /1080p/.test(warn[1]), 'it says how the load drops from 4K to 2K to 1080p');
-  assert.match(html, /<input type="file" id="bgVideoFile" accept="[^"]*video\/mp4[^"]*video\/webm[^"]*\.gif[^"]*" hidden>/);
+  // one selector for both kinds: the separate video button, file input, hint and row are gone
+  for (const id of ['bgVideoPick', 'bgVideoFile', 'bgVideoHint']) assert.equal(html.includes(`id="${id}"`), false, `${id} was merged into the one picker`);
+  assert.equal((html.match(/id="bgPick"/g) || []).length, 1, 'one Choose button');
+  assert.ok(!html.includes('Choose video') && !html.includes('>Choose picture<'), 'no separate picture / video buttons');
+  // the one chooser is a "+" box inside the one Background panel's grid (there is no separate Custom background row any more); the page puts it second, right after None
+  const presets = html.slice(html.indexOf('id="bgPresetSet"'), html.indexOf('</section>', html.indexOf('id="bgPresetSet"')));
+  assert.ok(presets.includes('id="bgPick"'), 'the + box is in the Background panel');
+  assert.ok(presets.indexOf('id="bgPick"') > presets.indexOf('id="bgPresets"'), 'inside the tile grid');
+  assert.ok(presets.indexOf('id="bgCustom"') > presets.indexOf('id="bgPick"'), 'with the tile-less own picture after it');
+  assert.match(presets, /<button class="bg-tile bg-add" id="bgPick" type="button" title="Add picture or video">/);
+  assert.match(presets, /id="bgPick"[\s\S]*?<svg[^>]*><path d="M12 5v14M5 12h14"\/><\/svg>[\s\S]*?id="bgPickName">Add picture or video<\/span>/, 'a plus in the middle of the box, with a caption');
+  // the old Custom background row (its long description, the GPU warning, the thumbnail and Remove button) is gone, and the panels are one
+  for (const gone of ['id="bgHint"', 'id="bgVideoWarn"', 'id="bgClear"', 'Custom background', 'Preset backgrounds</h2>', 'Warning: a video']) assert.equal(html.includes(gone), false, `${gone} was removed`);
+  assert.equal((html.match(/<h2>Background<\/h2>/g) || []).length, 1, 'one Background heading');
+  assert.equal((html.match(/id="bgPresetSet"/g) || []).length, 1, 'one Background panel');
+  assert.ok(presets.includes('id="bgOpacity"'), 'the opacity slider is inside the same panel as the tiles');
+  // where the page cannot keep a list (a browser tab), your own picture or video is the selected tile (with its thumbnail) in the same grid, after the + box
+  assert.ok(presets.indexOf('id="bgCustom"') > presets.indexOf('id="bgPick"'), 'your own tile sits after the + box');
+  assert.match(presets, /<div class="bg-tile bg-tile-custom" id="bgCustom" hidden>[\s\S]*?id="bgThumb"/, 'hidden until you add your own picture or video');
+  assert.match(html, /<input type="file" id="bgFile" accept="[^"]*image\/png[^"]*image\/jpeg[^"]*image\/webp[^"]*video\/mp4[^"]*video\/webm[^"]*\.gif[^"]*" hidden>/, 'the one file input takes pictures, videos and GIFs');
   const picture = html.indexOf('id="appBg"');
   const video = html.indexOf('id="appBgVideo"');
   assert.ok(video > picture && video < html.indexOf('<header class="top">'), 'the video layer follows the picture layer and comes before the header');
@@ -227,30 +242,36 @@ test('app.js plays the video only while it can be seen, shares the opacity, and 
   assert.match(app, /BG\.isVideoName\(r\.name\)/, 'the name main.js sends back is checked too');
 });
 
-test('app.js keeps only one background at a time and drops the old copy of a video', () => {
+test('app.js keeps only one background in use at a time; the kept files follow the recent list, not the one in use', () => {
   const app = read('src', 'js', 'app.js');
-  const set = app.slice(app.indexOf('function setBackground('), app.indexOf('// Builds the tiles for the pictures'));
-  for (const k of ['BG_KEY', 'BG_PRESET_KEY', 'BG_VIDEO_KEY']) assert.match(set, new RegExp(`store\\.removeItem\\(${k}\\)`), `${k} is cleared first`);
+  const set = app.slice(app.indexOf('function setBackground('), app.indexOf('// ---- recently used'));
+  for (const k of ['BG_KEY', 'BG_PIC_KEY', 'BG_PRESET_KEY', 'BG_VIDEO_KEY']) assert.match(set, new RegExp(`store\\.removeItem\\(${k}\\)`), `${k} is cleared first`);
   assert.match(set, /kind === 'video'\) store\.setItem\(BG_VIDEO_KEY, value\)/);
-  assert.match(set, /releaseVideo\(\)/, 'the player lets go of the file before it is deleted');
-  assert.match(set, /host\.tidyBackgroundVideo\(kind === 'video' \? value : ''\)/, 'the new video is kept, every other copy goes');
+  assert.match(set, /BG\.isPictureName\(picName\)\) store\.setItem\(BG_PIC_KEY, picName\)/, 'a picture remembers which kept copy it is');
+  assert.doesNotMatch(set, /tidyBackgroundVideo/, 'choosing another background no longer deletes the old video: it stays in the recent list');
   assert.doesNotMatch(app, /setItem\(BG_VIDEO_KEY, ?['"`]/, 'no video is chosen by default');
 });
 
-test('the preload offers the three calls, and the main process answers each one', () => {
+test('the preload offers the three calls (one pick call for pictures and videos), and the main process answers each one', () => {
   const pre = read('preload.js');
   assert.match(pre, /sendSync\('host:bg-video-base'\)/);
   assert.match(pre, /\bbgVideoBase,/);
-  assert.match(pre, /pickBackgroundVideo: \(\) => ipcRenderer\.invoke\('host:pick-bg-video'\)/);
-  assert.match(pre, /tidyBackgroundVideo: \(keep\) => ipcRenderer\.invoke\('host:tidy-bg-video', String\(keep \|\| ''\)\)/);
+  assert.match(pre, /pickBackground: \(\) => ipcRenderer\.invoke\('host:pick-bg'\)/);
+  assert.doesNotMatch(pre, /pickBackgroundVideo|host:pick-bg-video/, 'the separate video call is gone');
+  assert.match(pre, /tidyBackgroundVideo: \(keep\) => ipcRenderer\.invoke\('host:tidy-bg-video', Array\.isArray\(keep\) \? keep\.map\(String\) : String\(keep \|\| ''\)\)/, 'a name or a list of names to keep');
+  assert.match(pre, /saveBackgroundPicture: \(bytes\) => ipcRenderer\.invoke\('host:save-bg-picture', bytes\)/);
+  assert.match(pre, /readBackgroundPicture: \(name\) => ipcRenderer\.invoke\('host:read-bg-picture', String\(name \|\| ''\)\)/);
   const main = read('main.js');
   assert.match(main, /ipcMain\.on\('host:bg-video-base'/);
-  assert.match(main, /ipcMain\.handle\('host:pick-bg-video'/);
+  assert.match(main, /ipcMain\.handle\('host:pick-bg'/);
+  assert.doesNotMatch(main, /host:pick-bg-video/);
   assert.match(main, /ipcMain\.handle\('host:tidy-bg-video'/);
+  assert.match(main, /ipcMain\.handle\('host:save-bg-picture'/);
+  assert.match(main, /ipcMain\.handle\('host:read-bg-picture'/);
   // the person picks in a dialog the main process opens; the page never sends a path to copy
-  assert.match(main, /dialog\.showOpenDialog\(win, \{[^}]*title: 'Choose a background video'/);
-  assert.doesNotMatch(main.slice(main.indexOf("'host:pick-bg-video'"), main.indexOf("'host:tidy-bg-video'")), /async \(_e, \w+/, 'host:pick-bg-video takes no argument from the page');
-  assert.match(main, /bgLib\.isVideoName\(keep\) \? keep : ''/, 'a name from the page is checked before anything is kept');
+  assert.match(main, /dialog\.showOpenDialog\(win, \{[^}]*title: 'Choose a background picture or video'/);
+  assert.doesNotMatch(main.slice(main.indexOf("'host:pick-bg'"), main.indexOf("'host:save-bg-picture'")), /async \(_e, \w+/, 'host:pick-bg takes no argument from the page');
+  assert.match(main, /\.filter\(\(n\) => bgLib\.isRecentName\(n\)\)/, 'every name from the page is checked before anything is kept');
   assert.match(main, /bgVideoDir = \(\) => path\.join\(app\.getPath\('userData'\), bgLib\.VIDEO_DIR\)/, 'copies live in the data folder, not in the app package');
 });
 
@@ -273,3 +294,98 @@ test('the built app contains every file main.js loads from the app folder, bgvid
 test('the preset folder still takes pictures only: a video there is not a preset', () => {
   for (const v of ['clip.mp4', 'clip.webm', 'clip.gif', 'clip.mov']) assert.equal(BG.isPresetName(v), false, v);
 });
+
+// ------------------------------------------------------------------ one picker for pictures and videos
+
+test('pickKind() tells a still picture, a video and an animated GIF apart by name, and nothing else is accepted', () => {
+  assert.deepEqual(BG.IMAGE_EXTENSIONS, ['png', 'jpg', 'jpeg', 'webp']);
+  for (const n of ['a.png', 'A.PNG', 'photo.jpg', 'photo.JPEG', 'x.webp', 'My Wallpaper (1).png']) assert.equal(BG.pickKind(n), 'image', n);
+  for (const n of ['a.mp4', 'a.WEBM', 'a.m4v', 'a.ogv', 'a.mov']) assert.equal(BG.pickKind(n), 'video', n);
+  assert.equal(BG.pickKind('loop.gif'), 'animated', 'a GIF moves, so it is kept like a video');
+  for (const n of ['notes.txt', 'logo.svg', 'a.exe', 'png', 'mp4', '', null, undefined, 42]) assert.equal(BG.pickKind(n), null, `${String(n)} is refused`);
+  assert.equal(BG.isImageFileName('a.gif'), false);
+  assert.equal(BG.isImageFileName('a.png'), true);
+});
+
+test('readImage() hands the main process a chosen picture as bytes, and refuses everything that is not a picture', async () => {
+  const src = tmp();
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+  const write = (n, b) => {
+    const f = path.join(src, n);
+    fs.writeFileSync(f, b);
+    return f;
+  };
+  const ok = await bgvideo.readImage(write('Wall paper.PNG', png));
+  assert.equal(ok.ok, true);
+  assert.equal(ok.type, 'image/png');
+  assert.ok(Buffer.from(ok.data).equals(png), 'the bytes are the file as it is');
+  assert.equal((await bgvideo.readImage(write('a.jpg', png))).type, 'image/jpeg');
+  assert.equal((await bgvideo.readImage(write('a.jpeg', png))).type, 'image/jpeg');
+  assert.equal((await bgvideo.readImage(write('a.webp', png))).type, 'image/webp');
+  for (const bad of ['notes.txt', 'loop.gif', 'clip.mp4']) assert.equal((await bgvideo.readImage(write(bad, png))).ok, false, `${bad} is not read as a picture`);
+  assert.match((await bgvideo.readImage(write('empty.png', Buffer.alloc(0)))).error, /empty/);
+  assert.match((await bgvideo.readImage(write('big.png', Buffer.alloc(BG.MAX_FILE + 1)))).error, /too big \(over 25 MB\)/);
+  fs.mkdirSync(path.join(src, 'folder.png'));
+  assert.equal((await bgvideo.readImage(path.join(src, 'folder.png'))).ok, false, 'a folder named like a picture is refused');
+  assert.match((await bgvideo.readImage(path.join(src, 'gone.png'))).error, /Could not open/);
+});
+
+test('the one dialog in main.js reads a picture and copies a video, and the page gets no path either way', () => {
+  const main = read('main.js');
+  const h = main.slice(main.indexOf("ipcMain.handle('host:pick-bg'"), main.indexOf("ipcMain.handle('host:tidy-bg-video'"));
+  assert.match(h, /bgLib\.IMAGE_EXTENSIONS, \.\.\.bgLib\.VIDEO_EXTENSIONS/, 'the first filter shows everything the app can use');
+  assert.match(h, /bgLib\.isImageFileName\(path\.basename\(file\)\)/, 'the kind is decided by the file name, in the main process');
+  assert.match(h, /bgVideo\.readImage\(file\)/);
+  assert.match(h, /kind: 'image', type: img\.type, data: img\.data/);
+  assert.match(h, /bgVideo\.importVideo\(file, bgVideoDir\(\)\)/);
+  assert.match(h, /kind: 'video', name: vid\.name/);
+  assert.doesNotMatch(h, /return \{[^}]*\bpath\b/, 'no path goes back to the page');
+  assert.doesNotMatch(h, /return \{[^}]*(?:: file\b|\bfile\b\s*[,}])/, 'and the chosen file name is not sent back either');
+});
+
+test('app.js has one picker: a picture is shrunk and kept, a video or GIF is kept as a video, and the browser fallback routes by type', () => {
+  const app = read('src', 'js', 'app.js');
+  assert.equal((app.match(/\$\('#bgPick'\)/g) || []).length <= 1, true);
+  assert.doesNotMatch(app, /bgVideoPick|bgVideoFile|pickBackgroundVideo/, 'the separate video picker is gone');
+  const click = app.slice(app.indexOf("pickBtn.addEventListener('click'"), app.indexOf("$('#bgFile').addEventListener('change'"));
+  assert.match(click, /host\.pickBackground\(\)/, 'the desktop app asks the main process for the one dialog');
+  assert.match(click, /r\.kind === 'image'/);
+  assert.match(click, /\/\^image\\\/\(png\|jpeg\|webp\)\$\/\.test\(String\(r\.type\)\)/, 'only a picture type from main.js is used');
+  assert.match(click, /useBgPicture\(new File\(\[r\.data\], 'background', \{ type: r\.type \}\)\)/, 'the picture takes the same shrink-and-keep path as before');
+  assert.match(click, /r\.kind === 'video' && BG\.isVideoName\(r\.name\)/);
+  assert.match(click, /setBackground\('video', r\.name\)/);
+  assert.match(click, /pickName\.textContent = 'Copying\.\.\.'/, 'the caption says Copying... while a file is copied');
+  assert.match(click, /pickName\.textContent = PICK_LABEL/, 'the box gets its caption back afterwards');
+  const change = app.slice(app.indexOf("$('#bgFile').addEventListener('change'"), app.indexOf("$('#appBgVideo').addEventListener"));
+  assert.match(change, /BG\.pickKind\(f\.name\)/);
+  assert.match(change, /kind === 'video' \|\| kind === 'animated'/);
+  assert.match(change, /sessionVideo = \{ url: URL\.createObjectURL\(f\), media: kind \}/);
+  assert.match(change, /await useBgPicture\(f\)/);
+  assert.match(change, /Pick a picture, a video \(MP4 or WebM\) or an animated GIF\./, 'a file that is neither says what is accepted');
+  assert.match(app, /const PICK_LABEL = 'Add picture or video'/);
+  assert.match(app, /const pickName = \$\('#bgPickName'\)/);
+});
+
+test('the Background panel shows your own picture or video as a recent tile (or, with none, as a tile of its own), and None is how it is removed (no Remove button)', () => {
+  const app = read('src', 'js', 'app.js');
+  assert.doesNotMatch(app, /bgClear|bgHint|bgVideoWarn/, 'the old Remove button, description and warning are no longer wired');
+  assert.match(app, /const own = cur\.kind === 'custom' \|\| cur\.kind === 'video'/, 'a preset is not "your own"');
+  assert.match(app, /const alone = own && !recentShown;/, 'the tile of its own shows only for your own picture or video that has no recent tile');
+  assert.match(app, /customTile\.hidden = !alone;/);
+  assert.match(app, /cur\.media === 'video' \? 'Your video' : cur\.media === 'animated' \? 'Your GIF' : 'Your picture'/, 'its caption says what it is');
+  assert.match(app, /for \(const p of \$\$\('\.bg-tile-pic\[data-css\]', bgBox\)\) p\.style\.backgroundImage = go \? p\.dataset\.css : ''/, 'a GIF preview stops while the window is out of focus, like the GIF behind the app');
+  assert.match(app, /thumb\.style\.backgroundImage = alone && cur\.kind === 'custom'/);
+  // None (no data-preset, no data-recent) clears every kind of background, a custom picture and a video included
+  assert.match(app, /setBackground\(name \? 'preset' : 'none', name\)/);
+  assert.match(app, /store\.removeItem\(BG_KEY\);\n    store\.removeItem\(BG_PIC_KEY\);\n    store\.removeItem\(BG_PRESET_KEY\);\n    store\.removeItem\(BG_VIDEO_KEY\);/);
+  const css = read('src', 'css', 'app.css');
+  assert.match(css, /\.bg-tile-custom\[hidden\] \{ display: none; \}/, 'the tile is really hidden (the grid rule would otherwise win)');
+  assert.doesNotMatch(css, /\.hint\.caution/, 'the warning style went with the warning');
+  // both languages lost the removed strings and gained the same new ones
+  for (const code of ['ru', 'ar']) {
+    const d = read('src', 'js', `i18n-${code}.js`);
+    for (const gone of ['"Custom background"', '"Built-in pictures"', '"Remove"', 'Warning: a video']) assert.equal(d.includes(gone), false, `${code} no longer has ${gone}`);
+    for (const key of ['"Choose a background"', '"Your picture"', '"Your video"', '"Your GIF"', '"Remove from recent"', '"Could not open that picture."', '"That picture is gone."']) assert.ok(d.includes(key), `${code} has ${key}`);
+  }
+});
+

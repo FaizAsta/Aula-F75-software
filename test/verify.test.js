@@ -305,7 +305,10 @@ test('a palette read-back that gets no answer does not turn a change that arrive
   s.disconnect();
 });
 
-test('a lighting block that cannot be read back is still reported', async () => {
+test('a lighting block that cannot be read back is reported as not checked, and does not strand the app', async () => {
+  // Seen in a real connection log: right after a commit the dongle dropped a report on each of the three read-back tries. The write
+  // had been acknowledged and committed, but apply() threw, so the app kept the edit as "not yet sent" and never asked the keyboard
+  // anything again (its lighting look is skipped while edits are waiting), which is how it missed every later Fn key press.
   class LedDeafAfterWrite extends MockKeyboard {
     async send(p) {
       if (this.deaf && p[1] === P.CMD.GET_LED) return;
@@ -317,6 +320,11 @@ test('a lighting block that cannot be read back is still reported', async () => 
   await s.connectAuto();
   mock.deaf = true;
   s.setEffect(5);
-  await assert.rejects(() => s.apply(), /no answer to command 0x44/);
+  const r = await s.apply();
+  assert.equal(P.getMode(mock.led), 5, 'the keyboard is running the new effect');
+  assert.ok(r.unverified.includes('led'), 'the lighting settings are reported as not checked');
+  assert.equal(r.slowLink, true, 'and the reason is a slow link');
+  assert.equal(P.getMode(s.dev0.led), 5, 'the screen shows what was sent');
+  assert.equal(s.dirty, false, 'the edit is not left waiting to be sent again');
   s.disconnect();
 });

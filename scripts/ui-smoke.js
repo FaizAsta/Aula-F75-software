@@ -17,7 +17,7 @@ function ctx2d() {
   });
 }
 
-async function boot(model, { demo = true, hid = null } = {}) {
+async function boot(model, { demo = true, hid = null, lang = null } = {}) {
   let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
   html = html.replace(/<script src="[^"]+"><\/script>/g, '');
@@ -46,6 +46,7 @@ async function boot(model, { demo = true, hid = null } = {}) {
   w.Element.prototype.scrollIntoView = () => {};
   if (hid) Object.defineProperty(w.navigator, 'hid', { value: hid, configurable: true });
   w.localStorage.setItem('aula.prefs', JSON.stringify({ demo, model, modelSet: true }));
+  if (lang) w.localStorage.setItem('aula.lang', lang); // a saved language: the first-start question is not asked
   for (const src of scripts) {
     try {
       w.eval(fs.readFileSync(path.join(ROOT, src), 'utf8') + `\n//# sourceURL=${src}`);

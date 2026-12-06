@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="css/support.css">
   <link rel="stylesheet" href="css/select.css">
   <link rel="stylesheet" href="css/stylepick.css">
+  <link rel="stylesheet" href="css/langpick.css">
   <link rel="stylesheet" href="css/keys.css">
   <link rel="stylesheet" href="css/max.css">
   <link rel="stylesheet" href="css/lite.css">
@@ -71,7 +72,8 @@
         <span id="connText">Looking for keyboard</span>
       </div>
       <button class="pill-btn" id="batChip" type="button" data-go="battery" aria-label="Battery">
-        <svg class="ico bat-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M22 10.5v3"/><rect class="bat-fill" id="batFill" x="4.2" y="9.2" width="0" height="5.6" rx="1.1"/><path class="bat-bolt" d="M11.5 8.3 8.1 12.6h2l-.8 3.1 3.6-4.4h-2.2z"/></svg>
+        <svg class="bat-bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5h6L9.5 22l10-12.5h-6.2z"/></svg>
+        <span class="bat-track" aria-hidden="true"><i class="bat-fill" id="batFill"></i></span>
         <span id="batChipText">No reading</span>
       </button>
       <button class="pill-btn sup-btn" id="supBtn" type="button" data-support aria-haspopup="menu" aria-expanded="false" aria-controls="supPop" title="Help and community">
@@ -421,6 +423,10 @@
                 <div class="srow-ctl"><select class="select" id="brightMaxSel" aria-label="Brightness levels"></select></div>
               </div>
               <div class="srow">
+                <div class="srow-text"><b>Per-key brightness</b><p class="hint">Who dims the Per-key colours. "Keyboard" sends them at full strength and lets the keyboard apply its own brightness level, the one its Fn keys change too, so the slider and the Fn keys always agree. "App" dims the colours itself before sending them. Pick "App" if the brightness slider stops changing the Per-key lighting.</p></div>
+                <div class="srow-ctl"><select class="select" id="perKeyDimSel" aria-label="Per-key brightness"><option value="keyboard">Keyboard</option><option value="app">App</option></select></div>
+              </div>
+              <div class="srow">
                 <div class="srow-text"><b>Reset keyboard</b><p class="hint">Puts the lighting (effect, brightness, speed, colours), the per-key colours, the light-off timer and any keys you reassigned back to their defaults. On the F75 Max: lighting, response, sleep, key locks and per-key colours. On the F75 HE: lighting and per-key colours (its Hall-effect settings are not touched). The knob setting and the Fn layer's special keys stay as they are. This cannot be undone, so use Export first if you want a copy of your settings.</p><p class="hint" id="resetInfo"></p></div>
                 <div class="srow-ctl">
                   <button class="btn small ghost" id="kbReset" type="button">Reset keyboard</button>
@@ -535,30 +541,19 @@
             <section class="set" id="glassSection" hidden>
               <h2>Liquid glass</h2>
               <div class="group">
-                <!-- The type of glass: Normal (blur and a light edge, the default) or Realistic (bends the picture at the rim). Normal has no bending, so the three bending sliders below are hidden with it (data-glass-real). -->
-                <div class="srow">
-                  <div class="srow-text"><b>Glass type</b><p class="hint" id="glassTypeHint">Normal: soft blurred glass with a light edge. Light on the computer.</p></div>
-                  <div class="srow-ctl">
-                    <div class="seg seg-2" id="segGlassType" style="--n:2" role="radiogroup" aria-label="Glass type">
-                      <button class="seg-btn" role="radio" data-glass-type="normal" type="button">Normal</button>
-                      <button class="seg-btn" role="radio" data-glass-type="realistic" type="button">Realistic</button>
-                    </div>
-                  </div>
-                </div>
                 <!-- Four ready-made looks. The sliders below stay hidden until Customise is pressed; moving one makes the look "custom" (no button lit). -->
                 <div class="srow">
                   <div class="srow-text"><b>Glass style</b><p class="hint" id="glassPresetHint">Pick a look for the glass.</p></div>
                   <div class="srow-ctl">
-                    <div class="seg seg-4 seg-glass" id="segGlass" style="--n:4" role="radiogroup" aria-label="Glass style">
+                    <div class="seg seg-3 seg-glass" id="segGlass" style="--n:3" role="radiogroup" aria-label="Glass style">
                       <button class="seg-btn" role="radio" data-glass-preset="clear" type="button">Clear glass</button>
-                      <button class="seg-btn" role="radio" data-glass-preset="blur" type="button">Blur glass</button>
-                      <button class="seg-btn" role="radio" data-glass-preset="frosted" type="button">Frosted glass</button>
                       <button class="seg-btn" role="radio" data-glass-preset="default" type="button">Default</button>
+                      <button class="seg-btn" role="radio" data-glass-preset="frosted" type="button">Frosted glass</button>
                     </div>
                   </div>
                 </div>
                 <div class="srow">
-                  <div class="srow-text"><b>Customise</b><p class="hint" id="glassCustomHint">Set how much the glass blurs the picture yourself.</p></div>
+                  <div class="srow-text"><b>Customise</b><p class="hint" id="glassCustomHint">Set the blur, edge width, refraction and colour fringe yourself. With Refraction at 0 nothing bends, and the glass is lighter on the computer.</p></div>
                   <div class="srow-ctl"><button class="btn small ghost" id="glassCustomBtn" type="button" aria-expanded="false" aria-controls="glassCustom">Customise</button></div>
                 </div>
                 <div id="glassCustom" class="glass-custom" hidden>
@@ -571,7 +566,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="srow" data-glass-real>
+                <div class="srow">
                   <div class="srow-text"><b>Edge width</b><p class="hint">How far in from the rim the bending reaches.</p></div>
                   <div class="srow-ctl">
                     <div class="bg-opacity">
@@ -580,7 +575,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="srow" data-glass-real>
+                <div class="srow">
                   <div class="srow-text"><b>Refraction</b><p class="hint">How strongly the rim bends the picture.</p></div>
                   <div class="srow-ctl">
                     <div class="bg-opacity">
@@ -589,7 +584,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="srow" data-glass-real>
+                <div class="srow">
                   <div class="srow-text"><b>Colour fringe</b><p class="hint">A thin rainbow edge where the glass bends light.</p></div>
                   <div class="srow-ctl">
                     <div class="bg-opacity">
@@ -599,28 +594,25 @@
                   </div>
                 </div>
                 <div class="srow">
-                  <div class="srow-text"><b>Reset glass</b><p class="hint">Back to Blur glass, the default look.</p></div>
+                  <div class="srow-text"><b>Reset glass</b><p class="hint">Back to the Default look.</p></div>
                   <div class="srow-ctl"><button class="btn small ghost" id="glassReset" type="button">Reset</button></div>
                 </div>
                 </div>
               </div>
             </section>
 
-            <section class="set">
+            <section class="set" id="bgPresetSet">
               <h2>Background</h2>
               <div class="group">
-                <div class="srow">
-                  <div class="srow-text"><b>Custom background</b><p class="hint" id="bgHint">Pick a picture to show behind the app. The app keeps its own copy, so it still works if you move or delete the original.</p></div>
-                  <div class="srow-ctl">
-                    <span class="bg-thumb" id="bgThumb" hidden aria-hidden="true"></span>
-                    <button class="btn small" id="bgPick" type="button">Choose picture</button>
-                    <button class="btn small ghost" id="bgClear" type="button" disabled>Remove</button>
-                  </div>
-                </div>
-                <div class="srow">
-                  <div class="srow-text"><b>Video or live wallpaper</b><p class="hint" id="bgVideoHint">Play a video behind the app: MP4 or WebM, or an animated GIF, up to 500 MB. It loops without sound and pauses while the window is hidden, minimized or not in focus (a GIF cannot be paused, so it is hidden then and comes back when you return). The app keeps its own copy, so it still works if you move or delete the original.</p><p class="hint caution" id="bgVideoWarn">Warning: a video plays on the graphics card, so it can use a lot of GPU. The bigger the video, the more it uses: 4K uses the most, 2K (1440p) uses less, and 1080p uses less again. If the app feels slow or the fans get loud, choose a lower-resolution video. The Liquid glass style is the heaviest with a video.</p></div>
-                  <div class="srow-ctl">
-                    <button class="btn small" id="bgVideoPick" type="button">Choose video</button>
+                <div class="srow-text bg-presets-head"><b>Choose a background</b><p class="hint">Tap one to use it behind the app, or tap + to add your own picture or video. None is on until you pick it.</p></div>
+                <div class="bg-presets" id="bgPresets" role="radiogroup" aria-label="Preset backgrounds">
+                  <button class="bg-tile bg-add" id="bgPick" type="button" title="Add picture or video">
+                    <span class="bg-tile-pic" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+                    <span class="bg-tile-name" id="bgPickName">Add picture or video</span>
+                  </button>
+                  <div class="bg-tile bg-tile-custom" id="bgCustom" hidden>
+                    <span class="bg-tile-pic bg-thumb" id="bgThumb" aria-hidden="true"></span>
+                    <span class="bg-tile-name" id="bgCustomName">Your picture</span>
                   </div>
                 </div>
                 <div class="srow">
@@ -632,16 +624,7 @@
                     </div>
                   </div>
                 </div>
-                <input type="file" id="bgFile" accept="image/png,image/jpeg,image/webp" hidden>
-                <input type="file" id="bgVideoFile" accept="video/mp4,video/webm,video/ogg,video/quicktime,image/gif,.mp4,.webm,.m4v,.ogv,.mov,.gif" hidden>
-              </div>
-            </section>
-
-            <section class="set" id="bgPresetSet" hidden>
-              <h2>Preset backgrounds</h2>
-              <div class="group">
-                <div class="srow-text bg-presets-head"><b>Built-in pictures</b><p class="hint">Tap one to use it behind the app. None is on until you pick it.</p></div>
-                <div class="bg-presets" id="bgPresets" role="radiogroup" aria-label="Preset backgrounds"></div>
+                <input type="file" id="bgFile" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/ogg,video/quicktime,image/gif,.png,.jpg,.jpeg,.webp,.mp4,.webm,.m4v,.ogv,.mov,.gif" hidden>
               </div>
             </section>
 
@@ -664,12 +647,47 @@
               </div>
             </section>
 
+            <section class="set" id="capSection">
+              <h2>Traffic recorder</h2>
+              <div class="group">
+                <div class="srow">
+                  <div class="srow-text"><b>Record keyboard traffic</b><p class="hint">Every report between a program and the keyboard, both ways, on the 2.4G dongle and on the USB-C cable. It keeps going while this window is in the background or in the tray.</p></div>
+                  <div class="srow-ctl"><button class="switch" id="swCap" role="switch" aria-checked="true" aria-label="Record keyboard traffic" type="button"><i></i></button></div>
+                </div>
+                <div class="srow">
+                  <div class="srow-text"><b>Also listen to other programs</b><p class="hint">Also listens on the keyboard's other AULA interfaces, so what the keyboard answers the official AULA driver is recorded too. It only reads and never sends.</p></div>
+                  <div class="srow-ctl"><button class="switch" id="swCapPassive" role="switch" aria-checked="true" aria-label="Also listen to other programs" type="button"><i></i></button></div>
+                </div>
+                <div class="srow">
+                  <div class="srow-text"><b>Official AULA driver</b><p class="hint">Opens AULA's own web driver in a window of its own and records everything it sends to the keyboard. Aula Control lets go of the keyboard while that window is open.</p></div>
+                  <div class="srow-ctl"><button class="btn small ghost" id="capOfficial" type="button">Open official driver and record</button></div>
+                </div>
+              </div>
+              <div class="help-body cap-body">
+                <div class="help-head"><span class="hint cap-info" id="capInfo" aria-live="polite"></span><span class="help-btns"><button class="btn ghost small" id="capFolder" type="button">Open folder</button><button class="btn ghost small" id="capCopy" type="button">Save a copy</button><button class="btn ghost small" id="capClear" type="button">Delete old captures</button></span></div>
+                <details class="cap-live" id="capLive">
+                  <summary>Show the last lines</summary>
+                  <div class="help-head"><span class="hint cap-state" id="capTailInfo"></span><span class="help-btns"><button class="btn ghost small" id="capRefresh" type="button">Refresh</button></span></div>
+                  <pre class="cap-tail" id="capTail" tabindex="0"></pre>
+                </details>
+                <p class="hint">Send the newest file to the developer. It holds keyboard reports only, never what you type.</p>
+              </div>
+            </section>
+
             <section class="set">
               <h2>Detected interfaces</h2>
               <div class="help-body">
                 <div class="help-head"><span class="hint">The AULA interfaces the app can see.</span><span class="help-btns"><button class="btn ghost small" id="devList" type="button">Refresh</button></span></div>
                 <div id="ifaces" class="ifaces"></div>
                 <p class="hint">If something does not respond, close the official AULA driver. Only one program can use the keyboard at a time.</p>
+              </div>
+            </section>
+
+            <section class="set">
+              <h2>F75 Max screen</h2>
+              <div class="help-body">
+                <div class="help-head"><span class="hint">Which USB interfaces the screen can be reached through, on the cable and on the 2.4G dongle. It only reads what the keyboard already publishes and sends nothing.</span><span class="help-btns"><button class="btn ghost small" id="maxReachBtn" type="button">Check the screen</button></span></div>
+                <div id="maxReach" class="ifaces"></div>
               </div>
             </section>
 
@@ -739,6 +757,17 @@
       <p class="hs-hint hm-in" style="--d:600">Press Enter or click Start</p>
     </section>
 
+    <!-- Shown once, after Start and before the UI question, on a first install (js/langpick.js says who is asked, js/home.js draws it).
+         The cards are made from AulaI18n.LANGS, so a language added there shows up here with no change to this page. Picking a card
+         tries the language on at once (so the question itself switches language); Continue saves it. -->
+    <section class="scr scr-lang" id="lpScreen" aria-labelledby="lpTitle">
+      <svg class="lp-globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17M12 3c2.6 2.4 3.9 5.4 3.9 9s-1.3 6.6-3.9 9c-2.6-2.4-3.9-5.4-3.9-9S9.4 5.4 12 3z"/></svg>
+      <h2 class="lp-title" id="lpTitle">Choose your language</h2>
+      <p class="lp-sub">Pick the language the app should use. You can change it any time in Settings, App, Language.</p>
+      <div class="lp-cards" id="lpCards" role="radiogroup" aria-labelledby="lpTitle"></div>
+      <button class="btn primary sp-go" id="lpGo" type="button" data-lock>Continue</button>
+    </section>
+
     <!-- Shown once, after Start, to everybody who has not chosen a UI yet (a first install, or an update from a build without
          this question). See js/stylepick.js for who is asked and js/home.js for the screen. The two pictures are made by
          `npm run screenshots -- ui-previews` (scripts/screenshots.js) from the real app, so re-make them when the UI changes. The
@@ -782,9 +811,9 @@
             <div class="sp-opts-head"><span>Same sliders as Settings, Theme.</span><button class="btn small ghost" id="spGlassReset" type="button">Reset</button></div>
             <div class="sp-sliders">
               <label class="sp-rng"><span class="sp-rng-top"><b>Blur</b><output id="spGBlurVal" for="spGBlur"></output></span><input class="range" id="spGBlur" data-glass="blur" type="range" min="0" max="12" step="0.5" value="2.5" aria-label="Blur"></label>
-              <label class="sp-rng" data-glass-real><span class="sp-rng-top"><b>Edge width</b><output id="spGBezelVal" for="spGBezel"></output></span><input class="range" id="spGBezel" data-glass="bezel" type="range" min="4" max="28" step="1" value="14" aria-label="Edge width"></label>
-              <label class="sp-rng" data-glass-real><span class="sp-rng-top"><b>Refraction</b><output id="spGAmountVal" for="spGAmount"></output></span><input class="range" id="spGAmount" data-glass="amount" type="range" min="0" max="60" step="1" value="60" aria-label="Refraction"></label>
-              <label class="sp-rng" data-glass-real><span class="sp-rng-top"><b>Colour fringe</b><output id="spGChromaVal" for="spGChroma"></output></span><input class="range" id="spGChroma" data-glass="chroma" type="range" min="0" max="100" step="5" value="30" aria-label="Colour fringe"></label>
+              <label class="sp-rng"><span class="sp-rng-top"><b>Edge width</b><output id="spGBezelVal" for="spGBezel"></output></span><input class="range" id="spGBezel" data-glass="bezel" type="range" min="4" max="28" step="1" value="14" aria-label="Edge width"></label>
+              <label class="sp-rng"><span class="sp-rng-top"><b>Refraction</b><output id="spGAmountVal" for="spGAmount"></output></span><input class="range" id="spGAmount" data-glass="amount" type="range" min="0" max="60" step="1" value="60" aria-label="Refraction"></label>
+              <label class="sp-rng"><span class="sp-rng-top"><b>Colour fringe</b><output id="spGChromaVal" for="spGChroma"></output></span><input class="range" id="spGChroma" data-glass="chroma" type="range" min="0" max="100" step="5" value="30" aria-label="Colour fringe"></label>
             </div>
           </div>
         </div>
@@ -882,6 +911,9 @@
 
 <script src="js/support-links.js"></script>
 <script src="js/protocol.js"></script>
+<script src="js/hid-tap.js"></script>
+<script src="js/capture-format.js"></script>
+<script src="js/capture.js"></script>
 <script src="js/keys.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/skins.js"></script>
@@ -907,10 +939,12 @@
 <script src="js/webhid.js"></script>
 <script src="js/motion.js"></script>
 <script src="js/background.js"></script>
+<script src="js/langpick.js"></script>
 <script src="js/stylepick.js"></script>
 <script src="js/stylepick-ui.js"></script>
 <script src="js/custom-fx.js"></script>
 <script src="js/app.js"></script>
+<script src="js/capture-ui.js"></script>
 <script src="js/i18n-ui.js"></script>
 <script src="js/devpic.js"></script>
 <script src="js/glide.js"></script>

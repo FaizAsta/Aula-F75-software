@@ -81,11 +81,11 @@ test('the Theme page has the picker, and background.js loads before app.js', () 
   const html = read('index.html');
   const theme = html.indexOf('id="setpage-theme"');
   const debug = html.indexOf('id="setpage-debug"');
-  for (const id of ['bgPick', 'bgClear', 'bgFile', 'bgThumb']) {
+  for (const id of ['bgPick', 'bgFile', 'bgThumb']) {
     const i = html.indexOf(`id="${id}"`);
     assert.ok(i > theme && i < debug, `${id} is on the Theme page`);
   }
-  assert.match(html, /<input type="file" id="bgFile" accept="image\/png,image\/jpeg,image\/webp" hidden>/);
+  assert.match(html, /<input type="file" id="bgFile" accept="image\/png,image\/jpeg,image\/webp,video\/mp4[^"]*" hidden>/, 'one file input for pictures and videos');
   const shell = html.indexOf('<div class="shell"');
   const layer = html.indexOf('id="appBg"');
   assert.ok(layer > shell && layer < html.indexOf('<header class="top">'), 'the layer is the first thing inside the shell');
@@ -138,7 +138,12 @@ test('main.js lists the folder, the page can ask for it, and the Theme page has 
     const i = html.indexOf(`id="${id}"`);
     assert.ok(i > theme && i < debug, `${id} is on the Theme page`);
   }
-  assert.match(html, /<section class="set" id="bgPresetSet" hidden>/, 'hidden until the folder has pictures');
+  assert.match(html, /<section class="set" id="bgPresetSet">/, 'always shown: it also holds the + box that adds your own picture or video');
+  assert.match(read('js', 'app.js'), /bgBox\.replaceChildren\(none, pickBtn, customTile, \.\.\.recent, \.\.\.presets\)/, 'None first, the + box second, then your own and the recently used ones, then the built-in pictures; an empty folder still leaves None and the + box');
+  assert.doesNotMatch(read('js', 'app.js'), /\$\('#bgPresetSet'\)\.hidden/, 'the section is never hidden');
+  const css = read('css', 'app.css');
+  assert.doesNotMatch(css, /\.bg-presets-radios/, 'the tiles and the + box are all direct children of the one grid');
+  assert.match(css, /\.bg-add \.bg-tile-pic \{ display: grid; place-items: center;/, 'the plus sits in the middle of the box');
 });
 
 test('the README version badge is live from GitHub releases (no version number typed into the README)', () => {

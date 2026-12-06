@@ -1,6 +1,6 @@
-// Settings > Theme > Liquid glass: the four looks (Clear, Blur, Frosted, Default) and the Customise button, checked in a real browser.
+// Settings > Theme > Liquid glass: the three looks (Clear, Default, Frosted) and the Customise button, checked in a real browser.
 // A look sets the four numbers and is saved, the sliders stay hidden until Customise is pressed, a slider that is moved makes
-// the look "custom" (no button lit), and Reset goes back to Blur glass.
+// the look "custom" (no button lit), and Reset goes back to Default.
 //   npm install --no-save playwright && npx playwright install chromium     (once)
 //   node scripts/ui-glass-looks.js          CHROMIUM_PATH=/path/to/chrome to use a browser you already have
 //   GLASS_SHOT=/some/dir node scripts/ui-glass-looks.js     also writes a picture of each step there
@@ -66,15 +66,17 @@ async function run() {
 
   const P = await page.evaluate(() => JSON.parse(JSON.stringify(window.AulaGlass.PRESETS)));
 
-  // 1. what is there at the start: the looks and the Customise button show, the sliders do not; the default is Blur glass
+  // 1. what is there at the start: the looks and the Customise button show, the sliders do not; the default is Default
   let s = await read(page);
-  assert.ok(s.lookButtonsShown, 'the four looks must be visible');
+  assert.ok(s.lookButtonsShown, 'the three looks must be visible');
   assert.ok(s.customBtn.shown, 'the Customise button must be visible');
   assert.deepEqual([s.customBtn.text, s.customBtn.expanded], ['Customise', 'false']);
   assert.equal(s.panelShown, false, 'the sliders start hidden');
   assert.equal(s.slidersShown, false);
-  assert.deepEqual(s.lit, ['blur'], 'the default look is Blur glass');
-  assert.deepEqual(s.params, P.blur);
+  assert.deepEqual(s.lit, ['default'], 'the default look is Default');
+  assert.deepEqual(s.params, P.default);
+  assert.equal(P.blur, undefined, 'there is no Blur glass look');
+  assert.equal(await page.locator('#segGlass [data-glass-preset="blur"]').count(), 0, 'there is no Blur glass button');
   await shot('1-start');
 
   // 2. Clear glass: the four numbers become the Clear look, one button is lit, it is saved
@@ -174,22 +176,22 @@ async function run() {
   assert.deepEqual(s.lit, []);
 
   // 9. a ready-made look gets the highlight back
-  await page.click('#segGlass [data-glass-preset="blur"]');
+  await page.click('#segGlass [data-glass-preset="default"]');
   await wait(500);
   s = await read(page);
-  assert.deepEqual(s.lit, ['blur']);
+  assert.deepEqual(s.lit, ['default']);
   assert.equal(s.none, false);
   await highlight(1);
 
-  // 10. Reset (inside Customise) goes back to Blur glass, the default
+  // 10. Reset (inside Customise) goes back to Default, the default look
   await page.click('#segGlass [data-glass-preset="clear"]');
   await page.click('#glassCustomBtn');
   await wait(300);
   await page.click('#glassReset');
   await wait(400);
   s = await read(page);
-  assert.deepEqual(s.lit, ['blur']);
-  assert.deepEqual(s.params, P.blur);
+  assert.deepEqual(s.lit, ['default']);
+  assert.deepEqual(s.params, P.default);
 
   // 11. the keyboard-friendly bits: the looks are a radio group and the Customise button says what it controls
   const a11y = await page.evaluate(() => ({

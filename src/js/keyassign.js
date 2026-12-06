@@ -25,7 +25,7 @@
   const hex = (b) => Array.from(b, (v) => v.toString(16).padStart(2, '0')).join('');
   const unhex = (s) => Uint8Array.from(s.match(/../g) || [], (h) => parseInt(h, 16));
   // A saved layer: whole keys (four bytes each), at most the usual 512 bytes. Short layers are saved at their own length.
-  const validHex = (s) => typeof s === 'string' && /^(?:[0-9a-f]{8})+$/i.test(s) && s.length / 2 <= K.LAYER_SIZE;
+  const validHex = (s, size) => typeof s === 'string' && /^(?:[0-9a-f]{8})+$/i.test(s) && s.length / 2 <= size;
 
   class KeyAssign {
     /**
@@ -35,9 +35,12 @@
      * @param o.storage    localStorage-like (getItem / setItem / removeItem), optional
      * @param o.onChange   () => void, called whenever `state` changes
      * @param o.verifyDelays  pauses (ms) between read-backs while a written layer does not yet show the change
+     * @param o.codec      the key codec of the keyboard's family (keys.js family()); the F75's when left out
      */
     constructor(o = {}) {
       this.o = o;
+      this.K = o.codec || K; // how a key's bytes read and write on this keyboard (keys.js: family('f75' | 'he' | 'max'))
+      this.verifies = true; // a layer is read back after a write, so what the keyboard kept is known
       this.state = this._idle();
     }
 
@@ -72,12 +75,12 @@
     /** What a key does now (decoded), on a layer. */
     codeOf(layer, led) {
       const b = this.state.layers[layer];
-      return b ? K.decode(K.codeAt(b, led)) : null;
+      return b ? this.K.decode(this.K.codeAt(b, led)) : null;
     }
 
     originalOf(layer, led) {
       const b = this.state.original[layer];
-      return b ? K.decode(K.codeAt(b, led)) : null;
+      return b ? this.K.decode(this.K.codeAt(b, led)) : null;
     }
 
     isFnKey(led) {
@@ -89,12 +92,12 @@
 
     async _readLayer(t, layer, tries = 3) {
       const b = await t.readBlock(P.CMD.GET_MATRIX, layer, tries);
-      const need = K.neededBytes(this.o.keys());
+      const need = this.K.neededBytes(this.o.keys());
       if (!b || b.length < need) {
         throw new Error(`The keyboard sent ${b ? b.length : 0} bytes for a key layer, and this layout needs at least ${need}.`);
       }
       // Keep exactly what the keyboard sent (up to the usual 512): it is written back at the same length, so no byte is made up.
-      return b.length > K.LAYER_SIZE ? b.slice(0, K.LAYER_SIZE) : b.slice();
+      return b.length > this.K.LAYER_SIZE ? b.slice(0, this.K.LAYER_SIZE) : b.slice();
     }
 
     _originalKey() {
@@ -106,7 +109,7 @@
         const raw = this.o.storage && this.o.storage.getItem(this._originalKey());
         if (!raw) return [null, null];
         const j = JSON.parse(raw);
-        return [0, 1].map((i) => (j.layers && validHex(j.layers[i]) ? unhex(j.layers[i]) : null));
+        return [0, 1].map((i) => (j.layers && validHex(j.layers[i], this.K.LAYER_SIZE) ? unhex(j.layers[i]) : null));
       } catch (_) {
         return [null, null];
       }
@@ -131,7 +134,7 @@
       this._set({ status: 'loading', error: '', bound: t });
       try {
         const base = await this._readLayer(t, 0);
-        if (!K.looksLikeBaseLayer(base, this.o.keys())) {
+        if (!this.K.looksLikeBaseLayer(base, this.o.keys())) {
           this._set({
             status: 'error',
             error: `The keyboard\u2019s key table does not look like this layout\u2019s (Esc and Fn are not where they should be, or the ${base.length} bytes it sent do not read as keys), so key assignment stays off to protect it.`,
@@ -144,7 +147,7 @@
         } catch (_) {
           fn = null; // the Fn layer is optional: some links do not hand it over
         }
-        if (fn && K.sameBytes(fn, base)) fn = null; // the keyboard did not tell the layers apart: never write to it
+        if (fn && this.K.sameBytes(fn, base)) fn = null; // the keyboard did not tell the layers apart: never write to it
         let original = this._loadOriginal();
         if (!original[0]) {
           original = [base.slice(), fn ? fn.slice() : null];
@@ -176,16 +179,16 @@
       try {
         // Read first: what is written is the keyboard's own layer with only your keys changed.
         const fresh = await this._readLayer(t, layer);
-        if (layer === 0 && !K.looksLikeBaseLayer(fresh, this.o.keys())) return this._back(fail('The keyboard\u2019s normal layer no longer looks right, so nothing was written.'));
+        if (layer === 0 && !this.K.looksLikeBaseLayer(fresh, this.o.keys())) return this._back(fail('The keyboard\u2019s normal layer no longer looks right, so nothing was written.'));
         if (layer !== 0) {
           const base = await this._readLayer(t, 0);
-          if (K.sameBytes(fresh, base)) return this._back(fail('The keyboard did not tell the layers apart, so nothing was written.'));
+          if (this.K.sameBytes(fresh, base)) return this._back(fail('The keyboard did not tell the layers apart, so nothing was written.'));
         }
         let next = fresh;
         for (const [led, code] of edits) {
           if (this.isFnKey(led)) return this._back(fail('The Fn key cannot be changed: it would lock the layer.'));
-          if (K.decode(K.codeAt(fresh, led)).protected) return this._back(fail('That key is a special key of the keyboard and is left alone.'));
-          next = K.withCode(next, led, code);
+          if (this.K.decode(this.K.codeAt(fresh, led)).protected) return this._back(fail('That key is a special key of the keyboard and is left alone.'));
+          next = this.K.withCode(next, led, code);
         }
         try {
           await t.writeBlock(P.CMD.SET_MATRIX, next, layer);
@@ -200,7 +203,7 @@
         const back = await this._readBack(t, layer, edits);
         const kept = [];
         const wrong = [];
-        for (const [led, code] of edits) (K.sameBytes(K.codeAt(back, led), code) ? kept : wrong).push(led);
+        for (const [led, code] of edits) (this.K.sameBytes(this.K.codeAt(back, led), code) ? kept : wrong).push(led);
         const layers = this.state.layers.slice();
         layers[layer] = back;
         this._set({ status: 'ready', layers });
@@ -217,7 +220,7 @@
 
     /** Reads a layer until every edited key shows its new code, or the pauses run out. Returns the last answer. */
     async _readBack(t, layer, edits) {
-      const holds = (b) => [...edits].every(([led, code]) => K.sameBytes(K.codeAt(b, led), code));
+      const holds = (b) => [...edits].every(([led, code]) => this.K.sameBytes(this.K.codeAt(b, led), code));
       let last = null;
       for (const pause of this.o.verifyDelays || VERIFY_DELAYS) {
         if (pause > 0) await sleep(pause);
@@ -237,7 +240,7 @@
       if (!err || !/not acknowledged/.test(err.message || '')) return false;
       try {
         await sleep(250);
-        return K.sameBytes(await this._readLayer(t, layer, 1), sent);
+        return this.K.sameBytes(await this._readLayer(t, layer, 1), sent);
       } catch (_) {
         return false;
       }
@@ -254,11 +257,11 @@
       const cur = this.state.layers[layer];
       const edits = new Map();
       if (!orig || !cur) return edits;
-      const leds = onlyLed === null ? K.changedKeys(orig, cur) : [onlyLed];
+      const leds = onlyLed === null ? this.K.changedKeys(orig, cur) : [onlyLed];
       for (const led of leds) {
-        if (!K.hasKey(orig, led) || !K.hasKey(cur, led)) continue; // a key outside a short layer: nothing known to restore
-        const want = K.codeAt(orig, led);
-        if (!K.sameBytes(want, K.codeAt(cur, led))) edits.set(led, want);
+        if (!this.K.hasKey(orig, led) || !this.K.hasKey(cur, led)) continue; // a key outside a short layer: nothing known to restore
+        const want = this.K.codeAt(orig, led);
+        if (!this.K.sameBytes(want, this.K.codeAt(cur, led))) edits.set(led, want);
       }
       return edits;
     }
@@ -281,7 +284,7 @@
         if (!this.layerAvailable(layer)) continue;
         const cur = this.state.layers[layer];
         const edits = this.restoreEdits(layer);
-        for (const led of [...edits.keys()]) if (this.isFnKey(led) || K.decode(K.codeAt(cur, led)).protected) edits.delete(led);
+        for (const led of [...edits.keys()]) if (this.isFnKey(led) || this.K.decode(this.K.codeAt(cur, led)).protected) edits.delete(led);
         if (!edits.size) continue;
         const r = await this.apply(layer, edits);
         changed += r.kept.length;
@@ -295,5 +298,200 @@
     }
   }
 
-  return { KeyAssign };
+  /**
+   * Key assignment on a keyboard that can be written but not read: the F75 Max. Its key layers cannot be asked for, so this keeps its own
+   * record of what the person changed (per layer: key -> four bytes, only the keys that differ from the keyboard's factory keys) and writes
+   * a whole layer from it. On the keyboard a zero record means "keep the factory key", so a layer that holds nothing but the person's changes
+   * leaves every other key as it was made. What it cannot do, and says so: check that the keyboard kept the layer (the answer to a write is
+   * only an acknowledgement), and know about keys changed with another program (a written layer replaces them).
+   *
+   * Same surface as KeyAssign (the Keys screen drives either), with `verifies` false.
+   */
+  class ProfileKeyAssign {
+    /**
+     * @param o.transport  () => the live writer ({ writeKeyMap(layer, Map(led -> four bytes)) -> { ok, error } }), or null
+     * @param o.why        () => text saying why there is no writer (for example, only the 2.4G dongle is connected), optional
+     * @param o.keys       () => the layout's keys ({ n, led })
+     * @param o.model      () => id of the layout, used to file the record
+     * @param o.storage    localStorage-like, optional
+     * @param o.onChange   () => void
+     * @param o.codec      keys.js family('max'), the default
+     */
+    constructor(o = {}) {
+      this.o = o;
+      this.K = o.codec || K.family('max');
+      this.verifies = false;
+      this.profile = [new Map(), new Map()];
+      this.state = this._idle();
+    }
+
+    _idle() {
+      return { status: 'idle', error: '', layers: [null, null], original: [null, null], bound: null };
+    }
+
+    _set(patch) {
+      this.state = { ...this.state, ...patch };
+      if (this.o.onChange) this.o.onChange();
+    }
+
+    reset() {
+      this.profile = [new Map(), new Map()];
+      this.state = this._idle();
+      if (this.o.onChange) this.o.onChange();
+    }
+
+    get ready() {
+      return this.state.status === 'ready';
+    }
+
+    get current() {
+      return this.state.bound !== null && this.state.bound === (this.o.transport ? this.o.transport() : null);
+    }
+
+    layerAvailable(layer) {
+      return !!this.state.layers[layer];
+    }
+
+    codeOf(layer, led) {
+      const b = this.state.layers[layer];
+      return b ? this.K.decode(this.K.codeAt(b, led)) : null;
+    }
+
+    originalOf(layer, led) {
+      const b = this.state.original[layer];
+      return b ? this.K.decode(this.K.codeAt(b, led)) : null;
+    }
+
+    isFnKey(led) {
+      const fn = this.o.keys().find((k) => k.n === 'Fn');
+      return !!fn && fn.led === led;
+    }
+
+    _key() {
+      return `aula.keys.profile.${this.o.model ? this.o.model() : 'f75max'}`;
+    }
+
+    /** The layers as the person sees them: the factory keys (layer 0 only: the Fn layer's own keys are not known) with the record laid over. */
+    _compose() {
+      const factory = [K.maxFactoryLayer(), new Uint8Array(this.K.LAYER_SIZE)];
+      const layers = factory.map((f, i) => {
+        const b = f.slice();
+        for (const [led, code] of this.profile[i]) b.set(code, led * this.K.CODE_LEN);
+        return b;
+      });
+      return { layers, original: factory };
+    }
+
+    _load() {
+      this.profile = [new Map(), new Map()];
+      try {
+        const raw = this.o.storage && this.o.storage.getItem(this._key());
+        if (!raw) return;
+        const j = JSON.parse(raw);
+        const leds = new Set(this.o.keys().map((k) => k.led));
+        [0, 1].forEach((i) => {
+          for (const [led, h] of (j.layers && j.layers[i]) || []) {
+            if (!leds.has(led) || this.isFnKey(led) || !/^[0-9a-f]{8}$/i.test(h)) continue;
+            const code = unhex(h);
+            const d = this.K.decode(code);
+            if (['key', 'mods', 'combo', 'media'].includes(d.kind)) this.profile[i].set(led, code); // anything else in a saved record is dropped
+          }
+        });
+      } catch (_) {
+        this.profile = [new Map(), new Map()];
+      }
+    }
+
+    _save() {
+      try {
+        if (!this.o.storage) return;
+        this.o.storage.setItem(this._key(), JSON.stringify({ at: Date.now(), layers: this.profile.map((m) => [...m].map(([led, code]) => [led, hex(code)])) }));
+      } catch (_) {
+        /* storage full or blocked: the record only lasts until the window closes */
+      }
+    }
+
+    /** Nothing is read: this says the keyboard can be written, and shows the record. Resolves with the state. */
+    async load() {
+      const t = this.o.transport ? this.o.transport() : null;
+      if (!t) {
+        this._set({ ...this._idle(), status: 'error', error: (this.o.why && this.o.why()) || 'No keyboard is connected.' });
+        return this.state;
+      }
+      this._load();
+      const { layers, original } = this._compose();
+      this._set({ status: 'ready', error: '', layers, original, bound: t });
+      return this.state;
+    }
+
+    /** Writes `edits` (Map led -> four bytes) to a layer. Resolves { ok, kept, wrong, error, unverified }; `kept` is what was sent. */
+    async apply(layer, edits) {
+      const fail = (error) => ({ ok: false, kept: [], wrong: [], error });
+      if (!this.ready || !this.current) return fail('The keyboard is not connected.');
+      if (!this.layerAvailable(layer)) return fail('That layer is not available on this keyboard.');
+      if (!edits || edits.size === 0) return { ok: true, kept: [], wrong: [], error: '', unverified: true };
+      const t = this.o.transport();
+      const next = new Map(this.profile[layer]);
+      const base = this.state.original[layer];
+      for (const [led, code] of edits) {
+        if (this.isFnKey(led)) return fail('The Fn key cannot be changed: it would lock the layer.');
+        if (!this.K.hasKey(base, led)) return fail('That key is outside this keyboard\u2019s key table.');
+        if (this.K.sameBytes(code, this.K.codeAt(base, led))) next.delete(led); // back to the factory key: a zero record
+        else next.set(led, code);
+      }
+      this._set({ status: 'busy' });
+      try {
+        const r = await t.writeKeyMap(layer, next);
+        if (!r || r.ok === false) {
+          this._set({ status: 'ready' });
+          return fail((r && r.error) || 'The write did not work.');
+        }
+      } catch (err) {
+        this._set({ status: 'ready' });
+        return fail(err && err.message ? err.message : 'The write did not work.');
+      }
+      this.profile[layer] = next;
+      this._save();
+      const { layers } = this._compose();
+      this._set({ status: 'ready', layers });
+      return { ok: true, kept: [...edits.keys()], wrong: [], error: '', unverified: true };
+    }
+
+    /** The edits that put a layer's keys back to the keyboard's factory keys. */
+    restoreEdits(layer, onlyLed = null) {
+      const orig = this.state.original[layer];
+      const cur = this.state.layers[layer];
+      const edits = new Map();
+      if (!orig || !cur) return edits;
+      const leds = onlyLed === null ? [...this.profile[layer].keys()] : [onlyLed];
+      for (const led of leds) {
+        if (!this.K.hasKey(orig, led) || !this.K.hasKey(cur, led)) continue;
+        const want = this.K.codeAt(orig, led);
+        if (!this.K.sameBytes(want, this.K.codeAt(cur, led))) edits.set(led, want);
+      }
+      return edits;
+    }
+
+    /** Puts every key this app changed back to the factory key, on both layers. Resolves like KeyAssign.resetToOriginal. */
+    async resetToOriginal() {
+      const st = await this.load();
+      if (st.status !== 'ready') return { ok: false, changed: 0, failed: 0, skipped: true, error: st.error || 'The keyboard cannot be written.' };
+      let changed = 0;
+      let failed = 0;
+      let error = '';
+      for (const layer of [0, 1]) {
+        const edits = this.restoreEdits(layer);
+        if (!edits.size) continue;
+        const r = await this.apply(layer, edits);
+        if (r.ok) changed += r.kept.length;
+        else {
+          failed += edits.size;
+          error = r.error || error;
+        }
+      }
+      return { ok: failed === 0, changed, failed, error, skipped: false };
+    }
+  }
+
+  return { KeyAssign, ProfileKeyAssign };
 });

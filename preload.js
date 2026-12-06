@@ -29,8 +29,10 @@ contextBridge.exposeInMainWorld('aulaHost', {
   listBackgrounds: () => ipcRenderer.invoke('host:list-backgrounds'),
   bgImageData: (name) => ipcRenderer.invoke('host:bg-image-data', String(name || '')), // a preset picture as a data: address, for the GPU glass (a file: picture is another origin to WebGL)
   bgVideoBase,
-  pickBackgroundVideo: () => ipcRenderer.invoke('host:pick-bg-video'),
-  tidyBackgroundVideo: (keep) => ipcRenderer.invoke('host:tidy-bg-video', String(keep || '')),
+  pickBackground: () => ipcRenderer.invoke('host:pick-bg'), // one dialog for a picture, a video or a GIF
+  saveBackgroundPicture: (bytes) => ipcRenderer.invoke('host:save-bg-picture', bytes), // a shrunk picture -> kept as a file for the recently used list
+  readBackgroundPicture: (name) => ipcRenderer.invoke('host:read-bg-picture', String(name || '')),
+  tidyBackgroundVideo: (keep) => ipcRenderer.invoke('host:tidy-bg-video', Array.isArray(keep) ? keep.map(String) : String(keep || '')), // delete the kept files except these
   loadMemory: () => ipcRenderer.sendSync('host:mem-load'),
   setMemory: (key, value) => ipcRenderer.send('host:mem-set', key, value),
   removeMemory: (key) => ipcRenderer.send('host:mem-remove', key),
@@ -67,6 +69,23 @@ contextBridge.exposeInMainWorld('aulaHost', {
       const fn = (_e, info) => cb(info);
       ipcRenderer.on('np:track', fn);
       return () => ipcRenderer.removeListener('np:track', fn);
+    },
+  },
+  // Traffic recorder (main.js writes the file; src/js/capture.js sends it records).
+  capture: {
+    append: (records) => ipcRenderer.send('capture:append', records),
+    status: () => ipcRenderer.invoke('capture:status'),
+    set: (patch) => ipcRenderer.invoke('capture:set', patch),
+    tail: (n) => ipcRenderer.invoke('capture:tail', n),
+    openFolder: () => ipcRenderer.invoke('capture:open-folder'),
+    saveCopy: () => ipcRenderer.invoke('capture:save-copy'),
+    clearOld: () => ipcRenderer.invoke('capture:clear-old'),
+    openOfficial: () => ipcRenderer.invoke('capture:official-open'),
+    closeOfficial: () => ipcRenderer.send('capture:official-close'),
+    onOfficialState: (cb) => {
+      const fn = (_e, state) => cb(state);
+      ipcRenderer.on('capture:official-state', fn);
+      return () => ipcRenderer.removeListener('capture:official-state', fn);
     },
   },
   saveFile: (name, text, opts) => ipcRenderer.invoke('host:save-file', opts && opts.base64 ? { name, base64: String(text) } : { name, text }),

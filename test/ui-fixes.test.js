@@ -66,8 +66,8 @@ test('Settings: four pages, Keyboard first and Debugging last, each with its own
   // App page: tray, start with Windows, updates (the light / dark chooser is on the Theme page, not here)
   for (const id of ['id="cardApp"', 'id="swTray"', 'id="swLogin"', 'id="updRow"']) within(id, app, theme);
   assert.ok(!html.slice(app, theme).includes('id="segTheme"'), 'the light / dark chooser is no longer on the App page');
-  // Theme page: the light / dark chooser first, then the background (custom picture, opacity, presets)
-  for (const id of ['id="segTheme"', 'id="themeHint"', 'id="bgPick"', 'id="bgClear"', 'id="bgFile"', 'id="bgOpacity"', 'id="bgPresets"']) within(id, theme, dbg);
+  // Theme page: the light / dark chooser first, then the one background panel (picture tiles, opacity)
+  for (const id of ['id="segTheme"', 'id="themeHint"', 'id="bgPick"', 'id="bgFile"', 'id="bgOpacity"', 'id="bgPresets"']) within(id, theme, dbg);
   assert.ok(at('id="segTheme"') < at('id="bgPick"'), 'the light / dark chooser comes before the background');
   // Debugging page: log, compatibility report, detected interfaces, connection help
   for (const id of ['id="devLog"', 'id="devReport"', 'id="devList"', 'id="ifaces"', '<h2>Connection help</h2>']) within(id, dbg, foot);

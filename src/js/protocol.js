@@ -207,6 +207,10 @@
   ].map((e) => ({
     ...e,
     slot: e.mode === MODE_CUSTOM ? 18 : e.mode - 1,
+    // The Per-key effect's brightness is not in `slot` (18). A real F75's own brightness keys, pressed while Per-key is the effect,
+    // change the byte of slot mode - 1 = 20 (0x62), like every other effect, so that is the byte the app reads and writes for it.
+    // `slot` stays for the bytes that were always written there; setBrightness keeps that byte equal too.
+    brightSlot: e.mode - 1,
     // These effects always run multicolour; the firmware has no single-colour version of them.
     colorful: !e.custom && !e.color && e.multi === false,
   }));
@@ -316,12 +320,16 @@
   /** The brightness level stored for the effect: 0..BRIGHT_CAP. A byte that is not a level at all reads as the old full level. */
   function getBrightness(led, effect) {
     if (!effect || effect.slot < 0) return 0;
-    const v = led[slotByte(effect.slot, 0)];
+    const v = led[slotByte(effect.brightSlot >= 0 ? effect.brightSlot : effect.slot, 0)];
     return v <= BRIGHT_CAP ? v : LEVEL_MAX;
   }
 
   function setBrightness(led, effect, v) {
-    if (effect && effect.slot >= 0) led[slotByte(effect.slot, 0)] = clamp(Math.round(v), 0, BRIGHT_CAP);
+    if (!effect || effect.slot < 0) return;
+    const level = clamp(Math.round(v), 0, BRIGHT_CAP);
+    led[slotByte(effect.brightSlot >= 0 ? effect.brightSlot : effect.slot, 0)] = level;
+    // Per-key: the byte the app has always written (slot 18) is kept equal, so nothing that read it before changes.
+    if (effect.brightSlot >= 0 && effect.brightSlot !== effect.slot) led[slotByte(effect.slot, 0)] = level;
   }
 
   function getSpeed(led, effect) {
@@ -335,9 +343,9 @@
   }
 
   /**
-   * The per-key effect has a brightness byte like every other effect (slot 18), but the firmware does not apply it to the per-key
-   * colours: whatever level is stored, the keys show their colours at full strength. So the app applies the level itself, to the
-   * colours it sends. `levelShare` is the part of full brightness a level stands for (level 0 is dark, the top level is full),
+   * The per-key effect has a brightness byte like every other effect: slot 20 (0x62), the one the keyboard's own brightness keys
+   * change (the app used to write slot 18, which the firmware never reads, so the level seemed to have no effect). The keys do not
+   * visibly follow that byte on a real F75, so the app also applies the level itself, to the colours it sends. `levelShare` is the part of full brightness a level stands for (level 0 is dark, the top level is full),
    * and `dimColors` returns a copy of a colour block with every byte scaled by it. The block is planar (all red, all green, all
    * blue), but a scale is the same for every byte, so the layout does not matter.
    */

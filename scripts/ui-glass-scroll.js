@@ -8,8 +8,10 @@ const assert = require('assert');
 const h = require('./_harness');
 const { open, enter, tab, settingsPage, wait, state, chromium, serve } = h;
 
-// Both types of glass are checked: Normal (the default, a plain blur) and Realistic (each surface bends the picture through its own SVG filter).
-const glass = (theme = 'dark', glassType = 'normal') => open('demo', { theme, extra: { style: 'glass', glassType }, memory: { 'aula.bgPreset': 'lumine-intertwined.jpg', 'aula.bgOpacity': '0.7' } });
+// Both ways Realistic glass is painted are checked: bending (the default: each surface bends the picture) and light (Refraction 0: nothing
+// bends, so it is a plain blur, no filter).
+const LOOKS = { realistic: { blur: 2.5, bezel: 14, amount: 60, chroma: 30 }, light: { blur: 2.5, bezel: 14, amount: 0, chroma: 30 } };
+const glass = (theme = 'dark', look = 'realistic') => open('demo', { theme, extra: { style: 'glass', glass: LOOKS[look] }, memory: { 'aula.bgPreset': 'lumine-intertwined.jpg', 'aula.bgOpacity': '0.7' } });
 
 // Software-rendered headless Chromium can take half a second per frame (the whole glass UI is backdrop filters), and a busy
 // machine stalls longer, so a fixed sleep after a move is a coin toss, and so is "it stopped changing" (a stalled page does not
@@ -59,10 +61,10 @@ async function scrollBars(browserPage) {
   let i = await probe(p);
   assert.ok(!i.hidden, 'a long page has a scroll bar');
   assert.ok(i.marked && i.nativeBar === 'none', 'the native bar is hidden while the glass one is drawn');
-  const type = await p.evaluate(() => window.AulaGlass.type());
-  if (type === 'realistic') assert.match(i.glass, /url\(/, 'the thumb refracts (it has a filter of its own)');
+  const light = await p.evaluate(() => window.AulaGlass.isLight());
+  if (!light) assert.match(i.glass, /url\(/, 'the thumb refracts (it has a filter of its own)');
   else {
-    assert.match(i.glass, /^blur\(/, 'the thumb blurs the picture behind it (Normal glass)');
+    assert.match(i.glass, /^blur\(/, 'the thumb blurs the picture behind it (light glass)');
     assert.ok(!/url\(/.test(i.glass), 'and does not bend it');
   }
 
@@ -173,16 +175,16 @@ async function progressBar(browserPage) {
   state.browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined, ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--force-color-profile=srgb'] });
   let failed = false;
   for (const [name, fn] of [['scroll bars', scrollBars], ['update progress bar', progressBar]]) {
-    for (const glassType of ['normal', 'realistic']) {
+    for (const look of Object.keys(LOOKS)) {
       for (const theme of ['dark', 'light']) {
-        const page = await glass(theme, glassType);
+        const page = await glass(theme, look);
         try {
           await fn(page);
           assert.strictEqual(page.errors.length, 0, `the page reported errors:\n  ${page.errors.slice(0, 3).join('\n  ')}`);
-          console.log(`ok   ${name} (${glassType}, ${theme})`);
+          console.log(`ok   ${name} (${look}, ${theme})`);
         } catch (e) {
           failed = true;
-          console.log(`FAIL ${name} (${glassType}, ${theme}): ${e.message}`);
+          console.log(`FAIL ${name} (${look}, ${theme}): ${e.message}`);
         }
         await page.ctx.close();
       }

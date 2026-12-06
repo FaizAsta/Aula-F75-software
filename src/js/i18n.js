@@ -36,6 +36,7 @@
   const info = (c) => LANGS.find((l) => l.code === c) || LANGS[0];
 
   // ---------------------------------------------------------------- saved choice
+  let explicit = null; // the language somebody chose and saved (null when nobody ever did: the first-start question asks, js/langpick.js)
   function readSaved() {
     // The small live pictures on the "Which UI do you want to use?" cards are this app in an iframe: they show the language they were given.
     if (preview) return known(preview.lang) ? preview.lang : 'en';
@@ -52,11 +53,13 @@
         raw = null;
       }
     }
+    explicit = known(raw) ? raw : null;
     return known(raw) ? raw : 'en';
   }
 
   function save(code) {
     if (preview) return;
+    explicit = code;
     try {
       if (host && host.setMemory) host.setMemory(KEY, code);
     } catch (_) {
@@ -323,6 +326,10 @@
     set,
     get lang() {
       return lang;
+    },
+    /** The language somebody chose and saved (Settings, or the first-start question), or null when nobody ever did. `set(code, { silent: true })` only tries one on. */
+    get saved() {
+      return explicit;
     },
     get dir() {
       return info(lang).dir;

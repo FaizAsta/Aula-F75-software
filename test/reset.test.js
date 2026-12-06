@@ -88,7 +88,7 @@ test('factoryLed: sets the effect, sleep and every known slot, and leaves every 
   assert.equal(out[P.OFF.APPLY], 1);
   assert.equal(out[P.OFF.COLOR_MODE], 3);
   // Only the bytes of the mode, the sleep time and the known slots may differ.
-  const slots = new Set(P.EFFECTS.flatMap((e) => [P.slotByte(e.slot, 0), P.slotByte(e.slot, 1)]));
+  const slots = new Set(P.EFFECTS.flatMap((e) => [P.slotByte(e.slot, 0), P.slotByte(e.slot, 1), P.slotByte(e.brightSlot, 0)]));
   for (let i = 0; i < led.length; i++) {
     if (i === P.OFF.MODE || i === P.OFF.SLEEP || slots.has(i)) continue;
     assert.equal(out[i], led[i], `byte ${i} is untouched`);

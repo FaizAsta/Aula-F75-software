@@ -300,8 +300,169 @@
     return out;
   }
 
+
+  // ------------------------------------------------------------ the F75 HE and the F75 Max (AULA's "HFD" key records)
+  //
+  // These two keyboards do not use the F75's four bytes. Their key records, as the vendor's own driver writes them (decoded in the
+  // Aether-HE notes for the HE and in the notes of rexdotsh/aula-f75-max-screen and VitalyArt/Aula-F75-Max-Driver for the Max), and as a real F75 HE
+  // sends them (test/fixtures/aula-f75he-hub-effects-capture-2026-11-17.txt, the 126 records it answers to a read of its key table):
+  //
+  //   default    [0x00, 0, 0, 0]               the key keeps what the keyboard does with it on its own
+  //   keyboard   [0x02, modifiers, usage, 0]   a key, a modifier key, or a key with modifiers (a real F75 HE keeps Left Ctrl as usage 0xe0)
+  //   consumer   [0x03, usage lo, usage hi, 0] media keys (Mute is 03 e2 00 00)
+  //   macro      [0x06, macro, mode, count]    shown here, never written
+  //
+  // Every other type (mouse, snap keys, SOCD, dynamic keystrokes, mod-tap, the keyboard's own functions such as Fn) is shown as a
+  // special key and never overwritten: some of them are paired with a second key or with another table, so changing one record alone
+  // would leave the pair half done.
+  //
+  // `modAlone` is how a modifier key on its own is written: 'usage' as the F75 HE keeps it ([2, 0, 0xe0 + bit, 0]), 'mask' as the F75 Max's
+  // driver writes it ([2, 1 << bit, 0, 0]). Both are read either way.
+
+  /**
+   * The F75 Max's factory keys: key index (the layout's `led`) and the HID usage it types, from the vendor driver (1.0.0.5). A zero record
+   * on the keyboard means "keep this", and the keyboard cannot be asked what it holds, so this is what an unchanged key is shown as.
+   */
+  const MAX_FACTORY = [[1, 0x29], [2, 0x3a], [3, 0x3b], [4, 0x3c], [5, 0x3d], [6, 0x3e], [7, 0x3f], [8, 0x40], [9, 0x41], [10, 0x42], [11, 0x43], [12, 0x44], [13, 0x45], [19, 0x35], [20, 0x1e], [21, 0x1f], [22, 0x20], [23, 0x21], [24, 0x22], [25, 0x23], [26, 0x24], [27, 0x25], [28, 0x26], [29, 0x27], [30, 0x2d], [31, 0x2e], [37, 0x2b], [38, 0x14], [39, 0x1a], [40, 0x08], [41, 0x15], [42, 0x17], [43, 0x1c], [44, 0x18], [45, 0x0c], [46, 0x12], [47, 0x13], [48, 0x2f], [49, 0x30], [55, 0x39], [56, 0x04], [57, 0x16], [58, 0x07], [59, 0x09], [60, 0x0a], [61, 0x0b], [62, 0x0d], [63, 0x0e], [64, 0x0f], [65, 0x33], [66, 0x34], [67, 0x31], [73, 0xe1], [74, 0x1d], [75, 0x1b], [76, 0x06], [77, 0x19], [78, 0x05], [79, 0x11], [80, 0x10], [81, 0x36], [82, 0x37], [83, 0x38], [84, 0xe5], [85, 0x28], [91, 0xe0], [92, 0xe3], [93, 0xe2], [94, 0x2c], [95, 0xe6], [99, 0x50], [100, 0x51], [101, 0x52], [102, 0x4f], [103, 0x2a], [118, 0x4b], [119, 0x4c], [120, 0x4d], [121, 0x4e]];
+
+  const decodeHfd = (b) => {
+    const t = b[0];
+    const none = { kind: 'none', label: 'Factory default', short: '', protected: false };
+    if (t === 0x00) return !b[1] && !b[2] && !b[3] ? none : unknown(b);
+    if (t === 0x02) {
+      const mods = b[1];
+      const usage = b[2];
+      if (b[3] !== 0) return unknown(b);
+      if (!usage) {
+        if (!mods) return unknown(b); // a keyboard record with nothing in it: not a code this app knows the meaning of
+        const ms = modNames(mods);
+        return { kind: 'mods', mods, label: ms.map((m) => m.name).join(' + '), short: ms.map((m) => m.short).join('+'), protected: false };
+      }
+      if (usage >= 0xe0 && usage <= 0xe7) {
+        if (mods) return unknown(b);
+        const m = MODS[usage - 0xe0];
+        return { kind: 'mods', mods: m.bit, label: m.name, short: m.short, protected: false };
+      }
+      if (!NAMES.has(usage)) return unknown(b);
+      const n = NAMES.get(usage);
+      if (!mods) return { kind: 'key', usage, label: n.name, short: n.short, protected: false };
+      const ms = modNames(mods);
+      return {
+        kind: 'combo',
+        mods,
+        usage,
+        label: `${ms.map((m) => m.name).join(' + ')} + ${n.name}`,
+        short: `${ms.map((m) => m.short.replace(/^[LR]/, '')).join('+')}+${n.short}`,
+        protected: false,
+      };
+    }
+    if (t === 0x03 && b[3] === 0) {
+      const usage = (b[2] << 8) | b[1];
+      const m = MEDIA_BY.get(usage);
+      return m ? { kind: 'media', usage, label: m.name, short: m.short, protected: false } : unknown(b);
+    }
+    if (t === 0x06) return { kind: 'macro', mode: b[2], count: b[3], index: b[1], label: `Macro ${b[1] + 1}`, short: `M${b[1] + 1}`, protected: false };
+    return unknown(b);
+  };
+
+  const encodeHfd = (spec, modAlone) => {
+    const k = spec && spec.kind;
+    if (k === 'none') return Uint8Array.of(0, 0, 0, 0);
+    if (k === 'key') {
+      if (!NAMES.has(spec.usage)) throw new RangeError(`unknown key usage 0x${Number(spec.usage).toString(16)}`);
+      return Uint8Array.of(0x02, 0, spec.usage, 0);
+    }
+    if (k === 'mods') {
+      if (!Number.isInteger(spec.mods) || spec.mods <= 0 || spec.mods > 0xff) throw new RangeError('no modifier chosen');
+      const single = spec.mods & (spec.mods - 1) ? -1 : Math.log2(spec.mods);
+      if (modAlone === 'usage' && single >= 0) return Uint8Array.of(0x02, 0, 0xe0 + single, 0);
+      return Uint8Array.of(0x02, spec.mods, 0, 0);
+    }
+    if (k === 'combo') {
+      if (!NAMES.has(spec.usage)) throw new RangeError(`unknown key usage 0x${Number(spec.usage).toString(16)}`);
+      if (!Number.isInteger(spec.mods) || spec.mods < 0 || spec.mods > 0xff) throw new RangeError('bad modifiers');
+      return Uint8Array.of(0x02, spec.mods, spec.usage, 0);
+    }
+    if (k === 'media') {
+      if (!MEDIA_BY.has(spec.usage)) throw new RangeError(`unknown media usage 0x${Number(spec.usage).toString(16)}`);
+      return Uint8Array.of(0x03, spec.usage & 0xff, spec.usage >> 8, 0);
+    }
+    throw new RangeError(`cannot write a key of kind ${k}`);
+  };
+
+  /** The share (0..1) of the layout's keys whose record `decode` understands (anything but a code nobody knows). */
+  const knownShareBy = (decode) => (block, keys) => {
+    if (!keys.length) return 0;
+    let known = 0;
+    for (const k of keys) if (decode(codeAt(block, k.led)).kind !== 'unknown') known++;
+    return known / keys.length;
+  };
+
+  /**
+   * The normal layer of an F75 HE must hold every key of the layout, Esc must read as Esc, and nearly every key must be a record this app
+   * understands (a table read at the wrong alignment decodes mostly to codes nobody knows). Anything else is never written.
+   */
+  const looksLikeHfdBase = (block, keys) => {
+    if (!block || block.length < neededBytes(keys)) return false;
+    const esc = keys.find((k) => k.n === 'Esc');
+    if (!esc || !sameBytes(codeAt(block, esc.led), Uint8Array.of(0x02, 0, 0x29, 0))) return false;
+    return knownShareBy(decodeHfd)(block, keys) >= 0.9;
+  };
+
+  /**
+   * The key codec of a keyboard family: 'f75' (F75, F75 Pro, F87: what the rest of this file is), 'he' (F75 HE) or 'max' (F75 Max).
+   * Same shape for all three, so key assignment (keyassign.js) and the Keys screen work with whichever the keyboard speaks.
+   */
+  function family(id) {
+    const shared = { LAYERS, MODS, GROUPS, MEDIA, NAMES, CODE_LEN, hasKey, codeAt, withCode, sameBytes, changedKeys, neededBytes };
+    if (id === 'he') {
+      return {
+        ...shared,
+        id,
+        LAYER_SIZE: 504, // 126 records of four bytes: what the vendor driver reads and writes
+        canDisable: false, // the bytes of a disabled key are not known for this keyboard, so the app never offers it
+        decode: decodeHfd,
+        encode: (spec) => encodeHfd(spec, 'usage'),
+        knownShare: knownShareBy(decodeHfd),
+        looksLikeBaseLayer: looksLikeHfdBase,
+      };
+    }
+    if (id === 'max') {
+      return {
+        ...shared,
+        id,
+        LAYER_SIZE: 576, // 9 packets of 64 bytes, aa 55 at the end
+        canDisable: false,
+        decode: decodeHfd,
+        encode: (spec) => encodeHfd(spec, 'mask'),
+        knownShare: knownShareBy(decodeHfd),
+        looksLikeBaseLayer: () => true, // the Max cannot be read: its layers are the app's own record, never a read
+      };
+    }
+    return {
+      ...shared,
+      id: 'f75',
+      LAYER_SIZE,
+      canDisable: true,
+      decode,
+      encode,
+      knownShare,
+      looksLikeBaseLayer,
+    };
+  }
+
+  /** The F75 Max's factory records as a layer (what an unchanged key is, shown), sized as the Max's 576-byte table. */
+  function maxFactoryLayer() {
+    const out = new Uint8Array(576);
+    for (const [led, usage] of MAX_FACTORY) {
+      const mod = usage >= 0xe0 && usage <= 0xe7;
+      out.set(mod ? [0x02, 1 << (usage - 0xe0), 0, 0] : [0x02, 0, usage, 0], led * CODE_LEN);
+    }
+    return out;
+  }
+
   return {
-    LAYER_SIZE, CODE_LEN, LAYERS, MODS, GROUPS, MEDIA, NAMES,
+    LAYER_SIZE, CODE_LEN, LAYERS, MODS, GROUPS, MEDIA, NAMES, MAX_FACTORY, family, maxFactoryLayer,
     decode, encode, hasKey, codeAt, withCode, sameBytes, changedKeys, neededBytes, knownShare, looksLikeBaseLayer, defaultLayer,
   };
 });

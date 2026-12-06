@@ -11,6 +11,7 @@
   const BG = window.AulaBg; // background.js: the custom background picture
   const G = window.AulaGlass || null; // glass.js, loaded in <head>: the Liquid glass style
   const SP = window.AulaStylePick || null; // stylepick.js: the "Which UI do you want to use?" question after Start
+  const LP = window.AulaLangPick || null; // langpick.js: the "Choose your language" question that comes before it on a first install
   const host = window.aulaHost || null;
   const B = window.AulaBattery; // battery.js: estimates, hourly bars, stretch since the last charge
   const MO = window.AulaMotion || null; // motion.js: ripples, button tasks and the data-link animation (optional)
@@ -44,7 +45,7 @@
       const m = E.memoryStorage();
       m.setItem(
         'aula.prefs',
-        JSON.stringify({ demo: true, model: 'f75', modelSet: true, styleAsked: true, theme: PV.theme, style: PV.style, blur: PV.blur, stageBgOn: PV.stageBgOn, glass: PV.glass, glassType: PV.glassType }),
+        JSON.stringify({ demo: true, model: 'f75', modelSet: true, styleAsked: true, theme: PV.theme, style: PV.style, blur: PV.blur, stageBgOn: PV.stageBgOn, glass: PV.glass }),
       );
       if (PV.bg) {
         m.setItem('aula.bgPreset', String(PV.bg));
@@ -119,6 +120,7 @@
   prefs.frost = prefs.frost !== false; // frosted window (Settings > Theme): on unless the person turned it off
   prefs.style = prefs.style === 'glass' ? 'glass' : 'classic'; // Settings > Theme > Style: the original look until Liquid glass is picked
   prefs.styleAsked = prefs.styleAsked === true; // has the person answered "Which UI do you want to use?" yet (asked after Start, once; see stylepick.js)
+  prefs.langAsked = prefs.langAsked === true; // has the person answered "Choose your language" yet (asked after Start on a first install, before the UI question; see langpick.js)
   prefs.blur = prefs.blur !== false; // Settings > Theme > Blur (Classic only): the frosted blur is on unless the person turned it off
   document.documentElement.classList.toggle('no-blur', !prefs.blur); // lite.css does the rest
   // Settings > Theme > Keyboard background (Classic only): the card behind the keyboard picture is OFF until the person turns it on.
@@ -127,8 +129,8 @@
   delete prefs.stageBg;
   prefs.stageBgOn = prefs.stageBgOn === true;
   document.documentElement.classList.toggle('no-stage-bg', !prefs.stageBgOn); // lite.css (Classic) does the rest; Liquid glass ignores it
-  if (G) prefs.glass = G.clean(prefs.glass); // the four Liquid glass sliders
-  prefs.glassType = G ? G.cleanType(prefs.glassType) : 'normal'; // Settings > Theme > Liquid glass > Glass type: Normal (the default) or Realistic
+  if (G) prefs.glass = G.fromSaved(prefs.glass); // the four Liquid glass sliders (the old Blur glass numbers are the Default look now)
+  delete prefs.glassType; // the old Normal / Realistic choice: Realistic is the only Liquid glass now, so the key is dropped on the next save
   // Keyboard model: decides the preview layout and which LED each key is. Unknown or missing falls back to the F75.
   // What the keyboard picture shows: 'live' (follows the keyboard, the original behaviour) or 'picture' (just the board).
   prefs.view = prefs.view === 'picture' ? 'picture' : 'live';
@@ -909,7 +911,7 @@
     $('#batChip').title = title;
     $('#batChip').dataset.s = batState(p);
     // Charging with no reading: a full bar that the style sheet fills up again and again, so no level is claimed.
-    $('#batFill').style.width = `${p === null ? (chg ? 12.6 : 0) : (12.6 * p) / 100}px`;
+    $('#batFill').style.width = `${p === null ? (chg ? 100 : 0) : p}%`;
   }
 
   /** Look now: end any wait for an answer that is still running, then join (or start) the connect. */
@@ -1584,30 +1586,11 @@
   // Settings > Theme > Liquid glass: four ready-made looks (clear, blur, frosted, default), and a Customise button that shows the four
   // sliders. A look is not saved by name: it is whatever the four numbers are (G.presetOf), so a look picked by hand that lands
   // on a ready-made one lights that button, and any other mix is "custom" (no button lit). The sliders start hidden every time.
-  // The words follow the glass type: Realistic also bends the picture at the edge, Normal only blurs it.
   const GLASS_PRESET_HINT = {
-    normal: {
-      clear: 'Clear glass: no blur, so the picture shows through sharply.',
-      blur: 'Blur glass: a soft blur behind the controls. This is the default look.',
-      frosted: 'Frosted glass: a heavy blur, like frosted glass.',
-      default: 'Default: a soft blur behind the controls.',
-      custom: 'Custom: your own blur. Pick a look above to go back to a ready-made one.',
-    },
-    realistic: {
-      clear: 'Clear glass: no blur, so the picture shows through sharply and the edge bends it strongly.',
-      blur: 'Blur glass: a soft blur and the strong bend at the edge. This is the default look.',
-      frosted: 'Frosted glass: a heavy blur and the strong bend at the edge, like frosted glass. No colour fringe.',
-      default: 'Default: a soft blur and the strongest bend at the edge. No colour fringe.',
-      custom: 'Custom: your own settings. Pick a look above to go back to a ready-made one.',
-    },
-  };
-  const GLASS_TYPE_HINT = {
-    normal: 'Normal: soft blurred glass with a light edge. Light on the computer.',
-    realistic: 'Realistic: thick glass that bends the picture at its edge, with a colour fringe. Drawn by the graphics card, so it stays smooth. Heavier if the card cannot do it.',
-  };
-  const GLASS_CUSTOM_HINT = {
-    normal: 'Set how much the glass blurs the picture yourself.',
-    realistic: 'Set the blur, edge width, refraction and colour fringe yourself. With Refraction at 0 nothing bends, and the glass is as light as Normal.',
+    clear: 'Clear glass: no blur, so the picture shows through sharply and the edge bends it strongly.',
+    frosted: 'Frosted glass: a heavy blur and the strong bend at the edge, like frosted glass. No colour fringe.',
+    default: 'Default: a soft blur and the strongest bend at the edge. No colour fringe. This is the default look.',
+    custom: 'Custom: your own settings. Pick a look above to go back to a ready-made one.',
   };
   let glassCustomOpen = false;
   function renderGlassPreset() {
@@ -1617,7 +1600,7 @@
     for (const b of btns) b.setAttribute('aria-checked', b.dataset.glassPreset === preset ? 'true' : 'false');
     seg.style.setProperty('--i', Math.max(0, btns.findIndex((b) => b.dataset.glassPreset === preset)));
     seg.classList.toggle('seg-none', preset === 'custom'); // no look is lit while the sliders hold a mix of their own
-    $('#glassPresetHint').textContent = GLASS_PRESET_HINT[prefs.glassType][preset];
+    $('#glassPresetHint').textContent = GLASS_PRESET_HINT[preset];
     $('#glassCustom').hidden = !glassCustomOpen;
     const cb = $('#glassCustomBtn');
     cb.setAttribute('aria-expanded', glassCustomOpen ? 'true' : 'false');
@@ -1639,14 +1622,6 @@
     $('#styleHint').textContent = glass
       ? 'Liquid glass blurs the picture behind the controls. Looks best with a background picture.'
       : 'Classic is the original look. Liquid glass makes the controls glass that blurs the picture behind them, like iOS.';
-    // the glass type: Realistic has three more sliders (edge width, refraction, colour fringe), which Normal has nothing for
-    const gt = $('#segGlassType');
-    const realistic = prefs.glassType !== 'normal'; // only Realistic bends
-    for (const b of $$('.seg-btn', gt)) b.setAttribute('aria-checked', b.dataset.glassType === prefs.glassType ? 'true' : 'false');
-    gt.style.setProperty('--i', Math.max(0, G.TYPES.indexOf(prefs.glassType)));
-    $('#glassTypeHint').textContent = GLASS_TYPE_HINT[prefs.glassType];
-    $('#glassCustomHint').textContent = GLASS_CUSTOM_HINT[prefs.glassType];
-    for (const row of $$('#glassSection [data-glass-real]')) row.hidden = !realistic;
     for (const rng of $$('#glassSection input[data-glass]')) {
       const k = rng.dataset.glass;
       const v = prefs.glass[k];
@@ -1696,7 +1671,6 @@
       prefs.style = style;
       savePrefs();
       G.setParams(prefs.glass);
-      G.setType(prefs.glassType);
       G.set(style === 'glass');
       renderStyle();
       renderBackground(); // the frosted window steps aside while the glass paints its own backdrop
@@ -1722,22 +1696,25 @@
     }
     apply();
   }
-  // Glass type (Settings > Theme > Liquid glass): the same surfaces, painted by a plain blur (Normal) or by bending glass (Realistic).
-  function setGlassType(type) {
-    if (!G) return;
-    prefs.glassType = G.cleanType(type);
-    savePrefs();
-    G.setType(prefs.glassType);
-    renderStyle();
-  }
-
   // The question after Start (home.js draws it): owed until the person has answered, and only when there is a choice to make
   // (glass.js did not load: Classic is all there is). Answering applies the style, saves it and remembers that it was asked.
   const styleOwed = () => !!(G && SP && SP.owed(prefs));
+  // The question before it, on a first install only (langpick.js says who): which language the app speaks. The language itself is kept by
+  // i18n.js (the same saved choice as Settings, App, Language); here only the "asked" mark is kept, next to styleAsked.
+  const I18 = window.AulaI18n || null;
+  const langCodes = () => (I18 ? I18.LANGS.map((l) => l.code) : ['en']);
+  const langOwed = () => !!(LP && I18 && I18.LANGS.length > 1 && LP.owed(prefs, I18.saved));
+  const langStart = () => (LP ? LP.initial(langCodes(), I18 ? I18.lang : 'en') : 'en'); // what is highlighted when the question opens
+  function chooseLang(code) {
+    const a = LP ? LP.answer(langCodes(), code) : { lang: 'en', langAsked: true };
+    if (I18) I18.set(a.lang); // applies it and saves it
+    prefs.langAsked = a.langAsked;
+    savePrefs();
+  }
   const styleStart = () => (SP ? SP.initial(prefs) : 'classic'); // what is highlighted when the question opens
   // The options that go with a style, as the question shows them under the selected card: Classic has Blur and Keyboard background,
   // Liquid glass has its four sliders. Painting them does not save them; chooseStyle (and the Settings controls) do that.
-  const styleOptions = () => ({ blur: prefs.blur, stageBgOn: prefs.stageBgOn, glass: { ...prefs.glass }, glassType: prefs.glassType });
+  const styleOptions = () => ({ blur: prefs.blur, stageBgOn: prefs.stageBgOn, glass: { ...prefs.glass } });
   function applyStyleOptions(o) {
     if (!o) return;
     const root = document.documentElement;
@@ -1752,10 +1729,6 @@
     if (G && o.glass) {
       prefs.glass = G.clean(o.glass);
       G.setParams(prefs.glass);
-    }
-    if (G && o.glassType) {
-      prefs.glassType = G.cleanType(o.glassType);
-      G.setType(prefs.glassType);
     }
   }
   // The picture the live preview sits over: the preset the person already uses, else the first one that ships with the app.
@@ -1789,10 +1762,20 @@
   const BG_KEY = 'aula.bg';
   const BG_PRESET_KEY = 'aula.bgPreset';
   const BG_VIDEO_KEY = 'aula.bgVideo';
+  const BG_PIC_KEY = 'aula.bgPicName'; // the kept copy (a recent-list name) of the picture saved under BG_KEY, so its tile is the selected one
+  const BG_RECENT_KEY = 'aula.bgRecent'; // the pictures, videos and GIFs used lately, newest first: a JSON list of kept file names
   let sessionVideo = null; // a plain browser tab cannot keep a big file: the video lives until the tab closes ({ url, media })
   let bgCur = { kind: 'none', css: '' }; // what renderBackground() last painted
   const BG_OPACITY_KEY = 'aula.bgOpacity'; // how strongly the picture shows (0.1 to 1); one setting for both kinds
   let bgPresets = []; // the file names main.js found in the presets folder
+  let bgRecent = BG.parseRecent(store.getItem(BG_RECENT_KEY)); // the recently used pictures / videos / GIFs (kept file names, newest first)
+  // Only the desktop app can keep files, so only it keeps the recently used list. A plain browser tab shows just the one it is using.
+  const canKeepRecent = () => !!(host && host.bgVideoBase && host.saveBackgroundPicture && host.readBackgroundPicture && host.tidyBackgroundVideo);
+  // The tiles' fixed parts live in index.html; renderBgTiles() puts them in order (None, +, your own, recent, presets) each time.
+  const bgBox = $('#bgPresets');
+  const pickBtn = $('#bgPick'); // the "+" box
+  const pickName = $('#bgPickName'); // its caption
+  const customTile = $('#bgCustom'); // shown only for a picture or video of yours that has no recent tile
   const bgOpacity = () => BG.clampOpacity(store.getItem(BG_OPACITY_KEY));
   // Shows an opacity on the layer, the slider and its label. Does not save it.
   function paintOpacity(op) {
@@ -1807,7 +1790,10 @@
   }
   function currentBackground() {
     const data = store.getItem(BG_KEY);
-    if (BG.isDataImage(data)) return { kind: 'custom', css: BG.cssUrl(data) };
+    if (BG.isDataImage(data)) {
+      const pic = store.getItem(BG_PIC_KEY);
+      return { kind: 'custom', css: BG.cssUrl(data), pic: BG.isPictureName(pic) ? pic : '' };
+    }
     const name = store.getItem(BG_PRESET_KEY);
     if (BG.isPresetName(name)) return { kind: 'preset', name, css: BG.presetCss(name) };
     // A video: media is 'video' (played on #appBgVideo) or 'animated' (a GIF, painted on #appBg like a picture).
@@ -1862,6 +1848,7 @@
     const shell = $('.shell');
     const go = windowShown && !document.hidden && windowFocused() && !!shell && shell.dataset.screen === 'app';
     const v = $('#appBgVideo');
+    for (const p of $$('.bg-tile-pic[data-css]', bgBox)) p.style.backgroundImage = go ? p.dataset.css : ''; // the small previews of kept GIFs move only while the window is in use too
     if (bgCur.kind === 'video' && bgCur.media === 'video') {
       if (!go) v.pause();
       else if (v.getAttribute('src')) {
@@ -1870,6 +1857,7 @@
       }
     } else if (bgCur.kind === 'video') {
       $('#appBg').style.backgroundImage = go ? bgCur.css : ''; // a GIF cannot be paused, so it is taken away while nobody looks or the window is out of focus
+      $('#bgThumb').style.backgroundImage = go ? bgCur.css : ''; // and so is its small preview in Settings
     }
   }
   function renderBackground() {
@@ -1892,10 +1880,18 @@
         vid.load();
       }
     } else releaseVideo();
+    // A picture or video of yours (not a preset) is the selected recent tile. Where it has none (a browser tab, an older saved picture) a
+    // tile of its own stands next to the + box instead; None takes it away again.
+    const own = cur.kind === 'custom' || cur.kind === 'video';
+    const tiles = $$('.bg-tile', bgBox).filter((t) => t !== pickBtn && t !== customTile);
+    const isMine = (t) => (t.dataset.recent ? recentActive(cur, t.dataset.recent) : t.dataset.preset ? cur.kind === 'preset' && cur.name === t.dataset.preset : cur.kind === 'none');
+    const recentShown = tiles.some((t) => t.dataset.recent && isMine(t));
+    const alone = own && !recentShown;
     const thumb = $('#bgThumb');
-    thumb.style.backgroundImage = cur.kind === 'video' ? '' : cur.css;
-    thumb.hidden = !on;
-    if (isVideo) {
+    thumb.style.backgroundImage = alone && cur.kind === 'custom' ? cur.css : ''; // a GIF is painted by syncBgMedia()
+    customTile.hidden = !alone;
+    $('#bgCustomName').textContent = cur.media === 'video' ? 'Your video' : cur.media === 'animated' ? 'Your GIF' : 'Your picture';
+    if (isVideo && alone) {
       // A still of the video: a small paused <video> showing its first frame (a canvas copy would be refused for a file: address).
       let tv = $('video', thumb);
       if (!tv) {
@@ -1907,20 +1903,31 @@
         tv.dataset.url = cur.url;
         tv.src = `${cur.url}#t=0.1`;
       }
+    } else {
+      const tv = $('video', thumb);
+      if (tv) {
+        tv.removeAttribute('src');
+        tv.load();
+        tv.remove();
+      }
     }
-    $('#bgClear').disabled = !on;
     $('#bgOpacity').disabled = !on;
     paintOpacity(bgOpacity());
-    for (const t of $$('#bgPresets .bg-tile')) {
-      const mine = t.dataset.preset ? cur.kind === 'preset' && cur.name === t.dataset.preset : cur.kind === 'none';
+    const anyMine = tiles.some(isMine);
+    for (const t of tiles) {
+      const mine = isMine(t);
       t.setAttribute('aria-checked', mine ? 'true' : 'false');
-      t.tabIndex = mine ? 0 : -1;
+      t.tabIndex = mine || (!anyMine && t === tiles[0]) ? 0 : -1; // with a tile-less picture chosen no tile is selected, so the first (None) stays reachable by keyboard
     }
     syncBgMedia();
   }
-  function setBackground(kind, value) {
-    const hadVideo = BG.isVideoName(store.getItem(BG_VIDEO_KEY));
+  // Whether `name` (a recent tile) is the background in use: its video, or the picture it was kept as.
+  function recentActive(cur, name) {
+    return (cur.kind === 'video' && cur.name === name) || (cur.kind === 'custom' && cur.pic === name);
+  }
+  function setBackground(kind, value, picName) {
     store.removeItem(BG_KEY);
+    store.removeItem(BG_PIC_KEY);
     store.removeItem(BG_PRESET_KEY);
     store.removeItem(BG_VIDEO_KEY);
     if (sessionVideo) {
@@ -1931,34 +1938,160 @@
       }
       sessionVideo = null;
     }
-    if (kind === 'custom') store.setItem(BG_KEY, value);
-    else if (kind === 'preset') store.setItem(BG_PRESET_KEY, value);
+    if (kind === 'custom') {
+      store.setItem(BG_KEY, value);
+      if (BG.isPictureName(picName)) store.setItem(BG_PIC_KEY, picName);
+    } else if (kind === 'preset') store.setItem(BG_PRESET_KEY, value);
     else if (kind === 'video') store.setItem(BG_VIDEO_KEY, value);
-    // The old copy of a video is deleted once the player has let go of it. Only the new one is kept.
-    if (host && host.tidyBackgroundVideo && (hadVideo || kind === 'video')) {
-      if (hadVideo) releaseVideo();
-      host.tidyBackgroundVideo(kind === 'video' ? value : '').catch(() => {});
+    // The kept files are looked after by the recent list (rememberRecent() / forgetRecent()), not by what is in use.
+  }
+
+  // ---- recently used: the last few pictures, videos and GIFs, shown as tiles right after the + box
+  const saveRecent = () => {
+    try {
+      store.setItem(BG_RECENT_KEY, JSON.stringify(bgRecent));
+    } catch (_) {
+      /* not saved: the list is empty next time */
+    }
+  };
+  let keepTimer = 0;
+  // Deletes the kept files that are no longer in the list or in use. A moment later, so a tile's preview has let go of its file first
+  // (Windows will not delete a file that is open); whatever cannot be deleted goes at the next start.
+  function syncKeptFiles() {
+    if (!canKeepRecent()) return;
+    clearTimeout(keepTimer);
+    keepTimer = setTimeout(() => {
+      const active = store.getItem(BG_VIDEO_KEY);
+      host.tidyBackgroundVideo([...bgRecent, ...(BG.isVideoName(active) ? [active] : [])]).catch(() => {});
+    }, 400);
+  }
+  // Puts a name first in the list (the one just used). Gives true when the order of the tiles changed.
+  function rememberRecent(name) {
+    const r = BG.pushRecent(bgRecent, name);
+    const changed = r.list.join('|') !== bgRecent.join('|');
+    bgRecent = r.list;
+    if (changed) saveRecent();
+    if (r.dropped.length) syncKeptFiles(); // the oldest one is pushed out and its file goes
+    return changed;
+  }
+  // After the background changed to `name` (or to something that is not a recent): redraw the tiles if their order changed, else just the selection.
+  function showRecent(name) {
+    if (name && rememberRecent(name)) renderBgTiles();
+    else renderBackground();
+  }
+  // The x on a tile: forget it. If it is the background in use, the background goes back to None.
+  function forgetRecent(name) {
+    if (!bgRecent.includes(name)) return;
+    if (recentActive(currentBackground(), name)) {
+      setBackground('none');
+      renderBackground(); // lets go of the video layer too
+    }
+    bgRecent = BG.dropRecent(bgRecent, name);
+    saveRecent();
+    renderBgTiles();
+    syncKeptFiles();
+  }
+  // A shrunk picture (a data URL) -> kept as a file for the list. Gives its name, or '' where it cannot be kept.
+  async function keepPictureFile(data) {
+    if (!canKeepRecent() || !BG.isDataImage(data) || !data.startsWith('data:image/webp')) return '';
+    try {
+      const bin = atob(data.slice(data.indexOf(',') + 1));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const r = await host.saveBackgroundPicture(bytes);
+      return r && r.ok && BG.isPictureName(r.name) ? r.name : '';
+    } catch (_) {
+      return '';
     }
   }
-  // Builds the tiles for the pictures found in the presets folder. With none, the whole section stays hidden.
-  function renderBgPresets(names) {
-    bgPresets = BG.presetNames(names);
-    const box = $('#bgPresets');
-    box.replaceChildren();
-    $('#bgPresetSet').hidden = !bgPresets.length;
-    if (!bgPresets.length) return;
-    const tile = (preset, label, pic) =>
-      el('button', { class: preset ? 'bg-tile' : 'bg-tile bg-tile-none', type: 'button', role: 'radio', 'aria-checked': 'false', 'data-preset': preset || null, title: label }, pic, el('span', { class: 'bg-tile-name', text: label }));
-    box.append(tile('', 'None', el('span', { class: 'bg-tile-pic', 'aria-hidden': 'true' })));
-    for (const n of bgPresets) {
+  const bytesToDataUrl = (bytes, type) =>
+    new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result));
+      fr.onerror = () => reject(new Error('Could not open that picture.'));
+      fr.readAsDataURL(new Blob([bytes], { type }));
+    });
+  let recentBusy = false;
+  // A tile of the list was tapped: bring that picture or video back.
+  async function chooseRecent(name) {
+    if (recentBusy || !bgRecent.includes(name)) return;
+    const kind = BG.recentKind(name);
+    recentBusy = true;
+    try {
+      if (kind === 'image') {
+        const r = await host.readBackgroundPicture(name);
+        if (!r || !r.ok || !r.data) {
+          forgetRecent(name); // its file is gone or damaged
+          throw new Error((r && r.error) || 'Could not open that picture.');
+        }
+        const data = await bytesToDataUrl(r.data, r.type);
+        if (!BG.isDataImage(data) || data.length > BG.MAX_STORED) throw new Error('Could not open that picture.');
+        setBackground('custom', data, name);
+      } else if (kind === 'video' || kind === 'animated') setBackground('video', name);
+      else return;
+      showRecent(name);
+      toast('Background set.', 'ok');
+    } catch (err) {
+      toast(err && err.message ? err.message : 'Could not use that file.', 'bad');
+    } finally {
+      recentBusy = false;
+    }
+  }
+  // An older version kept one picture or video of yours without a list: it becomes the first recent one, so its tile is shown selected.
+  async function adoptCurrentBackground() {
+    if (!canKeepRecent()) return;
+    const vname = store.getItem(BG_VIDEO_KEY);
+    if (BG.isVideoName(vname) && !bgRecent.includes(vname)) showRecent(vname);
+    const data = store.getItem(BG_KEY);
+    const pic = store.getItem(BG_PIC_KEY);
+    if (BG.isDataImage(data) && !(BG.isPictureName(pic) && bgRecent.includes(pic))) {
+      const name = await keepPictureFile(data);
+      if (!name) return;
+      if (store.getItem(BG_KEY) === data) store.setItem(BG_PIC_KEY, name); // still the same picture: this is its copy
+      showRecent(name);
+    }
+  }
+  // Builds the tiles: None, the "+" box, your own picture or video (only when it has no tile of its own below), the recently used ones,
+  // then the built-in pictures found in the presets folder.
+  function renderBgTiles() {
+    // The previews of kept videos let go of their files before the tiles are replaced (a file that is open cannot be deleted on Windows).
+    for (const v of $$('.bg-tile-wrap video', bgBox)) {
+      v.removeAttribute('src');
+      v.load();
+    }
+    const base = host && host.bgVideoBase;
+    const radio = (attrs, pic, label, title) =>
+      el('button', { class: 'bg-tile', type: 'button', role: 'radio', 'aria-checked': 'false', title: title || label, ...attrs }, pic, el('span', { class: 'bg-tile-name', text: label }));
+    const none = radio({ class: 'bg-tile bg-tile-none' }, el('span', { class: 'bg-tile-pic', 'aria-hidden': 'true' }), 'None');
+    const recent = bgRecent.map((name) => {
+      const kind = BG.recentKind(name);
+      const pic = el('span', { class: 'bg-tile-pic', 'aria-hidden': 'true' });
+      if (kind === 'image') pic.style.backgroundImage = BG.recentCss(base, name);
+      else if (kind === 'animated') pic.dataset.css = BG.recentCss(base, name); // a GIF moves: syncBgMedia() paints it only while the window is in use
+      else {
+        // A still of the video: a small paused <video> showing its first frame.
+        const tv = el('video', { class: 'bg-thumb-video', muted: true, preload: 'metadata', playsinline: true, tabindex: '-1', 'aria-hidden': 'true' });
+        tv.muted = true;
+        tv.src = `${BG.recentUrl(base, name)}#t=0.1`;
+        pic.append(tv);
+      }
+      const forget = el('button', { class: 'bg-tile-x', type: 'button', tabindex: '-1', 'data-forget': name, title: 'Remove from recent', 'aria-label': 'Remove from recent', text: '\u00d7' });
+      return el('div', { class: 'bg-tile-wrap', role: 'presentation' }, radio({ 'data-recent': name }, pic, BG.recentLabel(name)), forget);
+    });
+    const presets = bgPresets.map((n) => {
       const pic = el('span', { class: 'bg-tile-pic', 'aria-hidden': 'true' });
       pic.style.backgroundImage = BG.presetCss(n);
-      box.append(tile(n, BG.presetLabel(n), pic));
-    }
-    // A remembered preset whose file is no longer in the folder is forgotten.
+      return radio({ 'data-preset': n }, pic, BG.presetLabel(n));
+    });
+    bgBox.replaceChildren(none, pickBtn, customTile, ...recent, ...presets);
+    renderBackground();
+  }
+  // The presets folder was listed: make the tiles for its pictures. A remembered preset whose file is no longer there is forgotten.
+  function renderBgPresets(names) {
+    bgPresets = BG.presetNames(names);
     const saved = store.getItem(BG_PRESET_KEY);
     if (saved && !bgPresets.includes(saved)) store.removeItem(BG_PRESET_KEY);
-    renderBackground();
+    renderBgTiles();
   }
 
   function renderKeep() {
@@ -2123,9 +2256,49 @@
     } catch (err) {
       lines.push(`  could not list devices: ${err.message}`);
     }
+    // What the interfaces say about the F75 Max screen (read from the same descriptors; nothing is sent).
+    try {
+      const reach = !prefs.demo && window.AulaMax ? window.AulaMax.screenReach(await W.listPermitted()) : null;
+      if (reach && (reach.lines.length || reach.cable !== 'missing' || reach.dongle !== 'missing')) {
+        lines.push('', 'F75 Max screen:', ...reach.verdict.map((v) => `  ${v}`), ...reach.lines.map((l) => `  ${l}`));
+      }
+    } catch (_) {
+      /* the report is still useful without it */
+    }
     const log = s.exportLog();
     lines.push('', 'Connection log:', log || '  (empty)');
+    // The traffic recorder (js/capture-ui.js): where the full recording is, and its last lines, so one file says what went over the link.
+    try {
+      if (window.AulaCapture && window.AulaCapture.reportText) lines.push(await window.AulaCapture.reportText(200));
+    } catch (_) {
+      /* the report is still useful without it */
+    }
     return lines.join('\n');
+  }
+
+  /** Diagnostics: where the F75 Max screen can be reached. Reads the interface list only. */
+  async function checkMaxScreen() {
+    const box = $('#maxReach');
+    if (!box) return;
+    box.textContent = '';
+    if (prefs.demo) {
+      box.append(el('p', { class: 'empty', text: 'Demo mode is on, so real USB devices are ignored.' }));
+      return;
+    }
+    if (!window.AulaMax || !W.hasHid()) {
+      box.append(el('p', { class: 'empty', text: 'USB access is not available in this window.' }));
+      return;
+    }
+    try {
+      const r = window.AulaMax.screenReach(await W.listPermitted());
+      const tone = (state, good) => (state === good ? 'good' : state === 'missing' ? '' : 'warn');
+      const row = (text, cls) => box.append(el('div', { class: 'iface' }, el('div', { class: 'iface-top' }, el('span', { text }), cls ? el('span', { class: `tag ${cls}`, text: cls === 'good' ? 'Found' : 'Not found' }) : null)));
+      row(r.verdict[0], tone(r.cable, 'screen'));
+      row(r.verdict[1], r.dongle === 'larger' ? 'good' : r.dongle === 'small' ? 'warn' : '');
+      for (const l of r.lines) box.append(el('div', { class: 'iface-sub', text: l }));
+    } catch (err) {
+      box.append(el('p', { class: 'empty', text: `Could not list devices: ${err.message}` }));
+    }
   }
 
   async function refreshIfaces() {
@@ -2252,7 +2425,7 @@
         // Per-key is on, but the keyboard does not hand its colours over this link and none were painted in this app: nothing could go out with the change.
         toast('The change was sent, but the per-key colours could not be sent with it: this link cannot read them from the keyboard and none were painted in this app yet. If the keys went dark, paint any key in the Per-key tab and press Apply to bring them back.', 'warn', 12000);
       } else if (r.ok && r.modeOk && r.unverified && r.unverified.length) {
-        const unchecked = r.unverified.includes('colors') ? 'per-key colours' : 'the palette';
+        const unchecked = r.unverified.includes('led') ? 'the lighting settings' : r.unverified.includes('colors') ? 'per-key colours' : 'the palette';
         const why = r.slowLink ? `The keyboard was slow to send ${unchecked} back, so that part could not be checked.` : `The cable cannot report ${unchecked} back, so that part could not be checked.`;
         toast(`${r.written.includes('led') && live ? `${live.name} is now running on the keyboard.` : 'Sent to the keyboard.'} ${why}`, 'ok', 7000);
       } else if (r.ok && r.modeOk) {
@@ -2658,6 +2831,7 @@
     // device
     const withTask = (sel, fn) => (MO ? MO.task($(sel), fn) : fn());
     $('#devList').addEventListener('click', refreshIfaces);
+    $('#maxReachBtn').addEventListener('click', checkMaxScreen);
     // What the app saw while looking for the keyboard (which interface answered, what each one said), for troubleshooting.
     $('#devLog').addEventListener('click', async () => {
       const text = session.exportLog();
@@ -2677,7 +2851,6 @@
       });
       rng.addEventListener('change', savePrefs);
     }
-    for (const b of $$('#segGlassType .seg-btn')) b.addEventListener('click', () => setGlassType(b.dataset.glassType));
     for (const b of $$('#segGlass .seg-btn')) {
       b.addEventListener('click', () => {
         const look = G.PRESETS[b.dataset.glassPreset];
@@ -2698,70 +2871,69 @@
       savePrefs();
       renderStyle();
     });
-    // theme page: custom background
-    $('#bgPick').addEventListener('click', () => {
-      $('#bgFile').value = '';
-      $('#bgFile').click();
+    // theme page: background. One button for a picture, a video or an animated GIF. In the desktop app the main process opens
+    // the one file dialog (the page never sees a path): a picture comes back as its bytes and is shrunk and kept here, a video or a
+    // GIF is copied into the app's own folder and only its new name comes back. In a plain browser tab the one file input does the
+    // same by the file's type, and a video is played from memory until the tab is closed.
+    const PICK_LABEL = 'Add picture or video';
+    // A still picture (a File) -> shrunk, kept and shown.
+    async function useBgPicture(file) {
+      const data = await BG.fromFile(file);
+      const kept = await keepPictureFile(data); // the desktop app also keeps a copy, for the recently used tiles
+      try {
+        setBackground('custom', data, kept);
+      } catch (_) {
+        throw new Error('Could not save that picture.');
+      }
+      showRecent(kept);
+      toast('Background set.', 'ok');
+    }
+    pickBtn.addEventListener('click', async () => {
+      if (!(host && host.pickBackground)) {
+        $('#bgFile').value = '';
+        $('#bgFile').click();
+        return;
+      }
+      if (pickBtn.disabled) return;
+      pickBtn.disabled = true;
+      pickName.textContent = 'Copying...'; // a big video takes a few seconds to copy
+      try {
+        const r = await host.pickBackground();
+        if (!r || r.canceled) return;
+        if (!r.ok) throw new Error((r && r.error) || 'Could not use that file.');
+        if (r.kind === 'image') {
+          if (!/^image\/(png|jpeg|webp)$/.test(String(r.type)) || !r.data) throw new Error('Could not use that picture.');
+          await useBgPicture(new File([r.data], 'background', { type: r.type }));
+        } else if (r.kind === 'video' && BG.isVideoName(r.name)) {
+          setBackground('video', r.name);
+          showRecent(r.name);
+          toast('Background set.', 'ok');
+        } else throw new Error('Could not use that file.');
+      } catch (err) {
+        toast(err && err.message ? err.message : 'Could not use that file.', 'bad');
+      } finally {
+        pickBtn.disabled = false;
+        pickName.textContent = PICK_LABEL;
+      }
     });
     $('#bgFile').addEventListener('change', async (e) => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
+      const kind = BG.pickKind(f.name);
       try {
-        const data = await BG.fromFile(f);
-        try {
-          setBackground('custom', data);
-        } catch (_) {
-          throw new Error('Could not save that picture.');
-        }
-        renderBackground();
-        toast('Background set.', 'ok');
+        if (kind === 'video' || kind === 'animated') {
+          const check = BG.checkVideoFile(f.name, f.size);
+          if (!check.ok) throw new Error(check.error);
+          setBackground('none');
+          sessionVideo = { url: URL.createObjectURL(f), media: kind };
+          renderBackground();
+          toast('Background set. In a browser tab it is kept until the tab is closed.', 'ok');
+        } else if (kind === 'image' || /^image\//.test(f.type || '')) {
+          await useBgPicture(f);
+        } else throw new Error('Pick a picture, a video (MP4 or WebM) or an animated GIF.');
       } catch (err) {
-        toast(err && err.message ? err.message : 'Could not use that picture.', 'bad');
+        toast(err && err.message ? err.message : 'Could not use that file.', 'bad');
       }
-    });
-    $('#bgClear').addEventListener('click', () => {
-      setBackground('none');
-      renderBackground();
-      toast('Background removed.', 'info');
-    });
-    // theme page: video / live wallpaper. In the desktop app the main process opens the file dialog and keeps a copy of the video
-    // (the page never sees a path); in a plain browser tab the file is played from memory until the tab is closed.
-    const videoBtn = $('#bgVideoPick');
-    videoBtn.addEventListener('click', async () => {
-      if (!(host && host.pickBackgroundVideo)) {
-        $('#bgVideoFile').value = '';
-        $('#bgVideoFile').click();
-        return;
-      }
-      if (videoBtn.disabled) return;
-      videoBtn.disabled = true;
-      videoBtn.textContent = 'Copying...'; // a big video takes a few seconds to copy
-      try {
-        const r = await host.pickBackgroundVideo();
-        if (!r || r.canceled) return;
-        if (!r.ok || !BG.isVideoName(r.name)) throw new Error((r && r.error) || 'Could not use that video.');
-        setBackground('video', r.name);
-        renderBackground();
-        toast('Background set.', 'ok');
-      } catch (err) {
-        toast(err && err.message ? err.message : 'Could not use that video.', 'bad');
-      } finally {
-        videoBtn.disabled = false;
-        videoBtn.textContent = 'Choose video';
-      }
-    });
-    $('#bgVideoFile').addEventListener('change', (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      const check = BG.checkVideoFile(f.name, f.size);
-      if (!check.ok) {
-        toast(check.error, 'bad');
-        return;
-      }
-      setBackground('none');
-      sessionVideo = { url: URL.createObjectURL(f), media: BG.mediaKind(f.name) };
-      renderBackground();
-      toast('Background set. In a browser tab it is kept until the tab is closed.', 'ok');
     });
     // A video the browser cannot play (a codec Chromium lacks, a damaged file, a copy that is gone): forget it and say so.
     $('#appBgVideo').addEventListener('error', () => {
@@ -2780,33 +2952,50 @@
         /* not saved: it goes back to 50% next time */
       }
     });
-    // preset pictures: pick a tile, or "None". The tiles are made when main.js has listed the folder.
-    const presetBox = $('#bgPresets');
-    presetBox.addEventListener('click', (e) => {
+    // The tiles: None, a recently used picture or video, or a built-in picture. The tiles are made by renderBgTiles(). The x on a recent
+    // tile forgets it. (The + box has its own handler above.)
+    bgBox.addEventListener('click', (e) => {
+      const x = e.target.closest('.bg-tile-x');
+      if (x) {
+        forgetRecent(x.dataset.forget);
+        return;
+      }
       const t = e.target.closest('.bg-tile');
-      if (!t) return;
+      if (!t || t === pickBtn || t === customTile) return;
+      if (t.dataset.recent) {
+        chooseRecent(t.dataset.recent);
+        return;
+      }
       const name = t.dataset.preset;
       if (name && !bgPresets.includes(name)) return;
       setBackground(name ? 'preset' : 'none', name);
       renderBackground();
       toast(name ? 'Background set.' : 'Background removed.', name ? 'ok' : 'info');
     });
-    presetBox.addEventListener('keydown', (e) => {
-      const tiles = $$('.bg-tile', presetBox);
+    bgBox.addEventListener('keydown', (e) => {
+      const tiles = $$('.bg-tile', bgBox).filter((t) => t.tagName === 'BUTTON');
       const i = tiles.indexOf(document.activeElement);
       if (i < 0) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && tiles[i].dataset.recent) {
+        e.preventDefault();
+        forgetRecent(tiles[i].dataset.recent);
+        const left = $$('.bg-tile', bgBox).filter((t) => t.tagName === 'BUTTON');
+        if (left.length) left[Math.min(i, left.length - 1)].focus(); // the tile that took its place
+        return;
+      }
       const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (!step) return;
       e.preventDefault();
       tiles[(i + step + tiles.length) % tiles.length].focus();
     });
+    renderBgTiles(); // None, the + box and the recently used ones come first; the built-in pictures follow once the folder is listed
     if (host && host.listBackgrounds) {
       host
         .listBackgrounds()
         .then((names) => renderBgPresets(names))
         .catch(() => {});
     }
-    renderBackground();
+    adoptCurrentBackground().catch(() => {});
     if (T) T.onChange(() => {
       applyGlowInk();
       renderTheme();
@@ -2814,7 +3003,6 @@
     renderTheme();
     if (G) {
       G.setParams(prefs.glass);
-      G.setType(prefs.glassType);
       G.set(prefs.style === 'glass'); // glass.js already read the saved choice before the first paint; this keeps the two in step
     }
     renderStyle();
@@ -2825,6 +3013,14 @@
     brightSel.addEventListener('change', () => session.setBrightMax(+brightSel.value));
     session.on('change', () => {
       if (+brightSel.value !== session.brightMax) brightSel.value = session.brightMax;
+    });
+    const dimSel = $('#perKeyDimSel');
+    dimSel.value = session.perKeyDim;
+    dimSel.addEventListener('change', () => {
+      session.setPerKeyDim(dimSel.value).then(() => toast(dimSel.value === 'app' ? 'The app now dims the Per-key colours itself.' : 'The keyboard now dims the Per-key colours; its Fn keys and the slider agree.', 'info'));
+    });
+    session.on('change', () => {
+      if (dimSel.value !== session.perKeyDim) dimSel.value = session.perKeyDim;
     });
     // Everything a developer needs to add support for a keyboard this app does not know, and nothing personal.
     $('#devReport').addEventListener('click', async () => {
@@ -3173,7 +3369,7 @@
     });
   }
 
-  window.aulaApp = { session, view, prefs, setTab, setDemo, startDemo, ownModel, modelFor, toast, keys: KUI, max: MXU, styleOwed, styleStart, chooseStyle, styleOptions, previewBg, theme: () => (T ? T.resolved() : 'dark') };
+  window.aulaApp = { session, view, prefs, setTab, setDemo, startDemo, ownModel, modelFor, toast, keys: KUI, max: MXU, langOwed, langStart, chooseLang, styleOwed, styleStart, chooseStyle, styleOptions, previewBg, theme: () => (T ? T.resolved() : 'dark') };
 
   // Preview mode (see PV above): follow the page around this one, and say when the picture is worth showing.
   if (PV) {

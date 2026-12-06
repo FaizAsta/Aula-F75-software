@@ -28,9 +28,12 @@ const RED = [255, 0, 0];
 const ledsOf = (model) => model.keys.slice(0, 3).map((k) => k.led);
 const planar = (colors, led) => [colors[led], colors[led + 126], colors[led + 252]];
 const LEVELS = 4; // these tests are about a 4-level setup: the app now starts with nine, so the stored choice is pinned to four
+// These tests cover the app dimming the colours itself (the "App" choice of the Per-key brightness setting). The default, where the
+// keyboard does the dimming from its brightness byte, is covered in perkey-fn.test.js.
 const fourLevels = () => {
   const st = memoryStorage();
   st.setItem('aula.bright.max', '4');
+  st.setItem('aula.perkey.dim', 'app');
   return st;
 };
 const dim = (rgb, level) => rgb.map((v) => Math.round((v * level) / LEVELS));

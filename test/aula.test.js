@@ -81,6 +81,26 @@ test('effect slots follow the firmware table (modes 9, 14, 18 still reserve a sl
   assert.equal(P.effectOf(0).off, true);
 });
 
+test('the Per-key effect\'s brightness is the byte the keyboard\'s own brightness keys change (slot 20), kept equal in slot 18', () => {
+  // Captured from a real F75 (2026-12-04): with Per-key running (mode 21), Fn + brightness moved 0x62 from 07 to 06 and back to 07.
+  const perKey = P.effectOf(P.MODE_CUSTOM);
+  assert.equal(perKey.brightSlot, 20);
+  assert.equal(P.slotByte(perKey.brightSlot, 0), 0x62);
+  const led = new Uint8Array(P.LED_SIZE);
+  led[0x62] = 7;
+  assert.equal(P.getBrightness(led, perKey), 7, 'read from the keyboard\'s byte');
+  P.setBrightness(led, perKey, 9);
+  assert.equal(led[0x62], 9, 'the keyboard\'s byte');
+  assert.equal(led[0x5e], 9, 'the byte that was always written is kept equal');
+  led[0x62] = 6; // the keyboard changed it with its own keys
+  assert.equal(P.getBrightness(led, perKey), 6);
+  // Every other effect still uses its own slot only.
+  const rainbow = P.effectOf(3);
+  P.setBrightness(led, rainbow, 5);
+  assert.equal(led[P.slotByte(2, 0)], 5);
+  assert.equal(led[0x62], 6, 'untouched');
+});
+
 test('speed and colour index share a byte without clobbering each other', () => {
   const led = new Uint8Array(P.LED_SIZE);
   const e = P.effectOf(2);

@@ -147,7 +147,7 @@
   // --------------------------------------------------------------------------------------------------- press
 
   function pressModule() {
-    const SEL = '.btn, .pill-btn, .win-btn, .day, .ka-chip, .ka-key, .sp-card, .effect';
+    const SEL = '.btn, .pill-btn, .win-btn, .day, .ka-chip, .ka-key, .sp-card, .lp-card, .effect';
     const held = new Map(); // element -> { anim, lit, fixed }
     const rebound = new Map(); // element -> the rebound animation that is still playing
 

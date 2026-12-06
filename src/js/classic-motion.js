@@ -148,7 +148,7 @@
 
   function pressModule() {
     // The controls that are pressed in (the same list as the :active rules that step aside in classic-motion.css, section 2).
-    const SEL = '.btn, .pill-btn, .icon-btn, .win-btn, .tab-btn, .seg-btn, .effect, .hm-dev, .sp-card, .start-btn, .swatch, .ka-key, .pk-preset';
+    const SEL = '.btn, .pill-btn, .icon-btn, .win-btn, .tab-btn, .seg-btn, .effect, .hm-dev, .sp-card, .lp-card, .start-btn, .swatch, .ka-key, .pk-preset';
     const held = new Map(); // element -> { anim }
     const rebound = new Map(); // element -> the rebound animation that is still playing
 

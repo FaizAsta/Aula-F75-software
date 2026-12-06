@@ -511,7 +511,12 @@ html.glass .effect.ag[aria-checked="true"]:hover:not(:disabled) {
 }
 /* device tiles, the two cards of the UI question, messages */
 html.glass .hm-dev.ag { background: color-mix(in srgb, rgb(var(--tile)) 40%, transparent); }
-html.glass .sp-card.ag { background: color-mix(in srgb, rgb(var(--tile)) 40%, transparent); }
+html.glass :is(.sp-card, .lp-card).ag { background: color-mix(in srgb, rgb(var(--tile)) 40%, transparent); }
+html.glass .lp-card.ag[aria-checked="true"],
+html.glass .lp-card.ag[aria-checked="true"]:hover:not(:disabled) {
+  background: color-mix(in srgb, rgb(var(--tile)) 40%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent), 0 16px 34px -18px rgb(var(--glow) / 0.8);
+}
 html.glass .sp-card.ag[aria-checked="true"],
 html.glass .sp-card.ag[aria-checked="true"]:hover:not(:disabled) {
   background: color-mix(in srgb, rgb(var(--tile)) 40%, transparent);

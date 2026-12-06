@@ -52,6 +52,7 @@ test('the Max shows the F75 screen\'s chips and Live / Picture switch over that 
   for (const id of ['#sbModel', '#sbLink', '#sbFx', '#sbColor', '#sbSpeed', '#sbBright', '#stageView']) assert.ok(js.includes(id), id);
   assert.match(app, /getView:\s*\(\)\s*=>\s*prefs\.view/);
   assert.match(app, /pictureOnly: \(\) => pictureOnly\(\)/, 'Picture is decided in one place, the app\'s, for every keyboard');
-  assert.match(js, /view\.opts\.flat = tab === 'perkey'/, 'the Per-key page draws the board flat, as it is painted');
-  assert.match(js, /selection: perkey \? sel : NO_KEYS/, 'picked keys are outlined by the preview, as on the F75');
+  assert.match(js, /view\.opts\.flat = tab === 'perkey' \|\| keysTab\(\)/, 'the Per-key page and the key assignment card draw the board flat, as it is painted and typed on');
+  assert.match(js, /selection: perkey \? sel : keys \? KUI\.selection\(\) : NO_KEYS/, 'picked keys are outlined by the preview, as on the F75');
+  assert.match(js, /legends: keys \? KUI\.legends\(\) : null/, 'and key assignment writes what each key does on the caps, as the F75 Keys tab does');
 });

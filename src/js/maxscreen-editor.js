@@ -2,7 +2,8 @@
  * The F75 Max's screen editor card: the page of the "TFT Editor" tab in the header, full width. It is the app's version of
  * the maker's TFT screen editor: a 128 x 128 canvas to draw on, text and pictures to place, and a strip of frames that make an animation.
  *
- *   - Tools: Draw, Text, Picture, an eraser button at the end of the quick colours, and a colour picker. Text and pictures are first a floating piece that is dragged to where
+ *   - Tools: Draw and Text, an eraser button at the end of the quick colours, and a colour picker. An Add image button at the right end of the
+ *     colour row opens the file picker. Text and pictures are first a floating piece that is dragged to where
  *     it belongs (and resized) and put on the frame with Place, so nothing has to be right the first time.
  *   - Frames: add, duplicate, delete, move, and a delay for each one. Onion skin shows the frame before faintly, so the next one can be
  *     drawn from it. Preview plays the loop the way the screen will (its colour depth, each frame for its own delay).
@@ -47,7 +48,6 @@
   const TOOLS = [
     { id: 'draw', label: 'Draw' },
     { id: 'text', label: 'Text' },
-    { id: 'picture', label: 'Picture' },
   ];
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -279,7 +279,9 @@
       fileIn.value = '';
       if (f) importFile(f);
     } });
-    const pickPicBtn = el('button', { class: 'btn', type: 'button', id: 'mxEdPickPic', onclick: () => fileIn.click() }, el('span', { class: 'lbl', text: 'Choose picture…' }));
+    // The Add image button (in the colour row) opens the file picker; the picture then floats on the frame, and these controls size it.
+    const addImgBtn = el('button', { class: 'btn small', type: 'button', id: 'mxEdAddImage', title: 'PNG, JPEG, WebP or GIF. It is placed on the frame as a piece you can drag and resize. A GIF with several pictures replaces the frames instead.', onclick: () => fileIn.click() });
+    addImgBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.2"/><circle cx="9" cy="10.2" r="1.6"/><path d="M4.5 17l4.6-4.6 3.4 3.4 2.6-2.6 4.4 4.4"/></svg><span class="lbl">Add image</span>';
     const picScale = range('mxEdPicScale', 'Picture size', 10, 400, 1, (v) => {
       const f = state.float;
       if (f && f.kind === 'image') f.scale = (f.fit * v) / 100;
@@ -288,15 +290,10 @@
     const picVal = el('span', { class: 'val', id: 'mxEdPicVal' });
     const picFit = el('button', { class: 'btn ghost small', type: 'button', id: 'mxEdPicFit', onclick: () => sizePicture('fit') }, el('span', { class: 'lbl', text: 'Fit' }));
     const picFill = el('button', { class: 'btn ghost small', type: 'button', id: 'mxEdPicFill', onclick: () => sizePicture('fill') }, el('span', { class: 'lbl', text: 'Fill' }));
-    const picControls = el('div', { id: 'mxEdPicControls' },
-      el('div', { class: 'field-head mx-ed-gap' }, el('h3', { text: 'Picture size' }), picVal),
+    const picPanel = el('div', { class: 'mx-ed-panel', id: 'mxEdPicPanel' },
+      el('div', { class: 'field-head' }, el('h3', { text: 'Picture size' }), picVal),
       el('div', { class: 'range-wrap' }, picScale),
       el('div', { class: 'btn-row' }, picFit, picFill));
-    const picPanel = el('div', { class: 'mx-ed-panel', id: 'mxEdPicPanel' },
-      el('div', { class: 'field-head' }, el('h3', { text: 'Picture' })),
-      el('p', { class: 'hint first', text: 'PNG, JPEG, WebP or GIF. It is placed on the frame as a piece you can drag and resize. A GIF with several pictures replaces the frames instead.' }),
-      el('div', { class: 'btn-row' }, pickPicBtn),
-      picControls);
 
     // placing
     const placeBtn = el('button', { class: 'btn primary', type: 'button', id: 'mxEdPlace', onclick: () => commitFloat() }, el('span', { class: 'lbl', text: 'Place on frame' }));
@@ -329,7 +326,7 @@
     swatchBox.append(eraserBtn);
     const colourBlock = el('div', { class: 'mx-ed-colour' },
       el('div', { class: 'field-head' }, el('h3', { text: 'Colour' })),
-      el('div', { class: 'color-edit' }, el('label', { class: 'color-pick' }, el('span', { class: 'sr', text: 'Colour' }), colourIn), hexIn, eyeBtn),
+      el('div', { class: 'color-edit' }, el('label', { class: 'color-pick' }, el('span', { class: 'sr', text: 'Colour' }), colourIn), hexIn, eyeBtn, addImgBtn),
       swatchBox);
 
     // frames
@@ -487,9 +484,8 @@
       toolSeg.style.setProperty('--i', idx);
 
       drawPanel.hidden = !(state.tool === 'draw' && !fl);
-      textPanel.hidden = state.tool !== 'text';
-      picPanel.hidden = state.tool !== 'picture';
-      picControls.hidden = !(fl && fl.kind === 'image');
+      textPanel.hidden = state.tool !== 'text' || !!(fl && fl.kind === 'image'); // a picture being placed has its own size controls
+      picPanel.hidden = !(fl && fl.kind === 'image');
       placeRow.hidden = !fl;
       addTextBtn.hidden = !!fl;
       sizeVal.textContent = `${state.size} px`;
@@ -499,7 +495,7 @@
       if (document.activeElement !== textIn) textIn.value = state.text;
       fontSel.value = state.font;
       addTextBtn.disabled = !state.text.trim() || playing;
-      pickPicBtn.disabled = busy || playing;
+      addImgBtn.disabled = busy || playing;
       if (fl && fl.kind === 'image') {
         const pct = Math.round((fl.scale / fl.fit) * 100);
         picVal.textContent = `${pct}%`;
@@ -780,7 +776,6 @@
 
     function addPicture(canvas) {
       settle();
-      state.tool = 'picture';
       const fit = Math.min(W / canvas.width, H / canvas.height);
       state.float = { kind: 'image', img: canvas, fit, scale: fit, x: W / 2, y: H / 2 };
       state.picking = false;

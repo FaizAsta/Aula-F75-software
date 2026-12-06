@@ -107,22 +107,23 @@ html:not(.glass) #maxRoot .ka-exp {
 #mxEditorCard[data-tool="erase"] .mx-ed-stage { cursor: cell; }
 #mxEditorCard[data-tool="move"] .mx-ed-stage { cursor: move; }
 #mxEditorCard[data-tool="pick"] .mx-ed-stage { cursor: copy; }
-#mxEditorCard[data-tool="text"] .mx-ed-stage, #mxEditorCard[data-tool="picture"] .mx-ed-stage, #mxEditorCard[data-playing="1"] .mx-ed-stage { cursor: default; }
+#mxEditorCard[data-tool="text"] .mx-ed-stage, #mxEditorCard[data-playing="1"] .mx-ed-stage { cursor: default; }
 .mx-ed-opts { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; width: 384px; max-width: 100%; }
 .mx-ed-opt { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .mx-ed-opts .btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 #mxEditorCard .btn svg { width: 14px; height: 14px; flex: none; fill: currentColor; stroke: none; pointer-events: none; }
-#mxEditorCard #mxEdEye svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#mxEdEye { display: inline-flex; align-items: center; gap: 6px; }
+#mxEditorCard #mxEdEye svg, #mxEditorCard #mxEdAddImage svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#mxEdEye, #mxEdAddImage { display: inline-flex; align-items: center; gap: 6px; }
 #mxEdEye[data-on="1"] { background: rgb(var(--glow) / 0.2); color: var(--hi); box-shadow: inset 0 0 0 1px rgb(var(--glow-ink) / 0.6); }
 .mx-ed-left .hint { margin-top: 0; width: 384px; max-width: 100%; }
 .mx-ed-right { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-.mx-ed-panel[hidden], .mx-ed-place[hidden], #mxEdPicControls[hidden], #mxEdAddText[hidden] { display: none; }
+.mx-ed-panel[hidden], .mx-ed-place[hidden], #mxEdAddText[hidden] { display: none; }
 .mx-ed-panel .field-head { margin-bottom: 10px; }
 .mx-ed-panel .btn-row, .mx-ed-place .btn-row { margin-top: 12px; }
 .mx-ed-gap { margin-top: 16px; }
 .mx-ed-panel .text-in { width: 100%; box-sizing: border-box; }
 .mx-ed-colour .color-edit { margin-top: 0; }
+.mx-ed-colour .color-edit #mxEdAddImage { margin-left: auto; } /* the Add image button sits at the right end of the colour row */
 .mx-ed-colour .swatches.small { margin-top: 14px; }
 /* The eraser at the end of the quick colours: a round button like the colour dots, with a little eraser drawn on it. */
 .mx-ed-colour .swatch.eraser { display: inline-grid; place-items: center; background: rgb(var(--ink) / 0.08); color: var(--muted); }
@@ -160,3 +161,10 @@ html:not(.glass) #maxRoot .ka-exp {
 .mx-ed-delay .range-wrap { flex: 1; min-width: 140px; padding-top: 0; }
 .mx-ed-actions .btn.primary { margin-left: auto; }
 #mxEditorCard[data-playing="1"] .mx-ed-strip { opacity: 0.6; }
+
+/* The Keyboard tab (max-ui.js) is the Key assignment card: the F75's Keys card, made from its markup. It is the whole page. */
+.mx-assign { margin-top: 0; }
+
+/* The keyboard's own settings (key response, sleep, key locks) are a section at the top of Settings > Keyboard (max-ui.js mountSettings).
+   Key response is a five-step switch in a settings row: it gets a width of its own, like the Theme and Liquid glass switches. */
+.seg-resp { width: 280px; max-width: 100%; }

@@ -32,57 +32,43 @@
 // "sliders" and "scroll bars" below). The update dialog's progress bar is a glass tube like the rest (.upd-bar, in TARGETS); its
 // fill is plain CSS (css/glass.css), with no lens: a lens at the head would make it look like a slider.
 //
-// Two TYPES of glass (Settings > Theme > Liquid glass > Glass type), chosen with prefs.glassType:
-//  - NORMAL (the default) is the glass of iOS bars, Telegram and most music players: the picture behind a surface is blurred and
-//    tinted, and the edge is a thin light line that is brightest at the top left and the bottom right. Nothing here measures,
-//    draws a map or builds a filter for it: the page only carries one blur on <html> (--ag-filter) and marks the surfaces (.ag,
-//    .ag-panel) so css/glass.css and css/glass-normal.css can paint them. It is cheap, so it never lags.
-//  - REALISTIC is thick glass: each surface bends the picture at the rim, with a colour fringe and a reflection. The graphics card
-//    draws it: one WebGL shader per surface (js/glass-gpu.js), so it stays smooth and nothing is encoded when a setting changes.
-//    The few surfaces that must bend HTML (the slider lens, the tab highlight, the scroll thumb, menus, messages, dialogs and the apply bar) cannot be
-//    drawn on a canvas, so they use an SVG filter each. If WebGL, or the picture, is not available, every surface uses its SVG filter
-//    instead (gpuFailed below), so Realistic still looks the same, only heavier.
-//    The sliders cannot make those filters cheaper: they only change numbers inside each filter (how far it shifts, how wide the
-//    rim is), never whether it runs, and a filter that shifts by 0 still blurs, draws a rim map and runs the reflection on every
-//    surface, again every frame the picture behind it moves (a scroll, a page change). So with Refraction at 0 (nothing to bend)
-//    Realistic takes the NORMAL path instead (isLight below): one plain blur, a painted edge, no filter at all. It keeps
-//    Realistic's own blur scale, so the frost looks the same as it did, and it is as light as Normal.
-//    (Older versions had a separate "GPU" type next to an SVG-only "Realistic". They are one type now: a saved 'gpu' is Realistic,
-//    and so is a saved 'realistic'.)
+// There is ONE type of glass: REALISTIC. It is thick glass: each surface bends the picture at the rim, with a colour fringe and a
+// reflection. The graphics card draws it: one WebGL shader per surface (js/glass-gpu.js), so it stays smooth and nothing is encoded when
+// a setting changes. The few surfaces that must bend HTML (the slider lens, the tab highlight, the scroll thumb, menus, messages,
+// dialogs and the apply bar) cannot be drawn on a canvas, so they use an SVG filter each. If WebGL, or the picture, is not available,
+// every surface uses its SVG filter instead (gpuFailed below), so Realistic still looks the same, only heavier.
+// The sliders cannot make those filters cheaper: they only change numbers inside each filter (how far it shifts, how wide the rim is),
+// never whether it runs, and a filter that shifts by 0 still blurs, draws a rim map and runs the reflection on every surface, again
+// every frame the picture behind it moves (a scroll, a page change). So with Refraction at 0 (nothing to bend) Realistic takes the
+// LIGHT path instead (isLight below): one plain blur on <html> (--ag-filter), a painted edge, no filter at all. The page only marks the
+// surfaces (.ag, .ag-panel) so css/glass.css and css/glass-normal.css can paint them. (The old separate "Normal" type is gone: a saved
+// 'normal' or 'gpu' glass type is ignored, and the glass is Realistic.)
 //
-// app.js owns the saved choice (prefs.style, prefs.glassType, prefs.glass) and calls set() / setType() / setParams(). Classic: nothing here runs.
+// app.js owns the saved choice (prefs.style, prefs.glass) and calls set() / setParams(). Classic: nothing here runs.
 (() => {
   'use strict';
   const root = document.documentElement;
   const host = window.aulaHost || null;
   const PREF_KEY = 'aula.prefs';
-  const DEFAULTS = { blur: 2.5, bezel: 14, amount: 60, chroma: 30 }; // px, px, px, percent
+  const DEFAULTS = { blur: 2.5, bezel: 14, amount: 60, chroma: 0 }; // px, px, px, percent: the Default look (see PRESETS)
   const LIMITS = { blur: [0, 12], bezel: [4, 28], amount: [0, 60], chroma: [0, 100] };
-  // The ready-made looks in Settings > Theme > Liquid glass (the same four numbers the sliders set). Blur glass is the default look.
-  // All four share the Default look's edge width (14) and its strongest bend (Refraction at its top, 60); they differ only in Blur
-  // and Colour fringe. Clear: no frost at all and a colour fringe, so the picture shows through. Blur glass: a soft frost and a
-  // fringe. Frosted: heavy blur and no colour fringe, so it reads like frosted glass. Default: the Blur glass frost with no colour
-  // fringe. A look the sliders land on by hand is "custom".
+  // The ready-made looks in Settings > Theme > Liquid glass (the same four numbers the sliders set), in the order of the buttons. Default
+  // is the default look: it is DEFAULTS, so nothing saved means Default. All three share its edge width (14) and its strongest bend
+  // (Refraction at its top, 60); they differ only in Blur and Colour fringe. Clear: no frost at all and a colour fringe, so the picture
+  // shows through. Default: a soft frost and no colour fringe. Frosted: heavy blur and no colour fringe, so it reads like frosted
+  // glass. A look the sliders land on by hand is "custom". (A fourth look, Blur glass, was removed: Default took its place.)
   const PRESETS = {
     clear: { blur: 0, bezel: 14, amount: 60, chroma: 35 },
-    blur: { ...DEFAULTS },
+    default: { ...DEFAULTS },
     frosted: { blur: 9, bezel: 14, amount: 60, chroma: 0 },
-    default: { blur: 2.5, bezel: 14, amount: 60, chroma: 0 },
   };
-  // The two types of glass (see the header). Normal is the default, and anything unknown counts as Normal. A saved 'gpu' (the name
-  // the graphics card type had before it became Realistic) is Realistic.
-  const TYPES = ['normal', 'realistic'];
-  const DEFAULT_TYPE = 'normal';
-  const cleanType = (t) => (t === 'realistic' || t === 'gpu' ? 'realistic' : DEFAULT_TYPE);
-  // Normal glass has nothing that bends the picture, so the Blur slider is the whole look. A blur is far more visible as the only
-  // thing between you and the picture than it was inside a bending filter, so a point of the slider is worth NORMAL.blur px of blur:
-  // the default 2.5 is about 11 px, Frosted (9) about 40 px, 0 stays clear.
-  const NORMAL = { blur: 4.5 };
+  // The numbers of the removed Blur glass look (it was the default look): saved as they are, they are now the Default look (fromSaved).
+  const OLD_BLUR = { blur: 2.5, bezel: 14, amount: 60, chroma: 30 };
   const TARGETS = [
     '.tabs, .tab-ind, .seg, .btn, .pill-btn', // controls
     '.select, .text-in, .color-pick, .win-btn, .day, .ka-chip, .ka-key', // dropdowns, inputs, window buttons, small buttons
     '.chip, .sb-chip, .stage-view, .exp-badge, .bat-bar', // pills, status chips, the battery bar
-    '.effect, .hm-dev, .sp-card, .toast, .sup-pop, .sel-pop, .upd-card, .upd-bar', // cards, device tiles, the UI choice, messages, the Support menu, the dropdown menu, dialogs, the update progress bar
+    '.effect, .hm-dev, .sp-card, .lp-card, .toast, .sup-pop, .sel-pop, .upd-card, .upd-bar', // cards, device tiles, the UI choice, messages, the Support menu, the dropdown menu, dialogs, the update progress bar
   ].join(', ');
   const PANELS = '.group, .help-body, .stage, .applybar, .mx-exp, .eff-top'; // boxes that hold other glass controls (see the note above); the Unsaved changes bar holds Revert and Apply; the F75 Max / HE experimental note holds the Experimental pill; the Effect heading card (.eff-top) holds the chips
   // A box is big next to its rim, so the same numbers that look right on a pill read as a thin outline on it. Panels get a
@@ -162,7 +148,14 @@
     return out;
   }
 
-  // Which ready-made look the numbers are: 'clear', 'blur', 'frosted' or 'default', or 'custom' when they match none of them.
+  // The numbers read from the saved settings. Exactly the old Blur glass numbers (the old default, which most people have saved) become the
+  // Default look, so a person who never chose anything else keeps a lit button; any other saved numbers are kept as they are.
+  function fromSaved(p) {
+    const c = clean(p);
+    return Object.keys(OLD_BLUR).every((k) => c[k] === OLD_BLUR[k]) ? clean(null) : c;
+  }
+
+  // Which ready-made look the numbers are: 'clear', 'default' or 'frosted', or 'custom' when they match none of them.
   function presetOf(p) {
     const c = clean(p);
     for (const name of Object.keys(PRESETS)) if (Object.keys(DEFAULTS).every((k) => c[k] === PRESETS[name][k])) return name;
@@ -184,19 +177,18 @@
     saved = {};
   }
   let on = saved.style === 'glass';
-  let params = clean(saved.glass);
-  let type = cleanType(saved.glassType);
-  // LIGHT glass paints a surface with one plain blur and a painted edge and builds no SVG filter. Normal is always light; Realistic is
-  // light while Refraction is 0 (see the header). Everything below that used to ask "is it Normal?" asks this.
-  const isLight = () => type === 'normal' || params.amount === 0;
-  const syncClass = () => root.classList.toggle('glass-normal', on && isLight()); // css/glass-normal.css reads it; Classic and a bending Realistic never carry it
+  let params = fromSaved(saved.glass);
+  // LIGHT glass paints a surface with one plain blur and a painted edge and builds no SVG filter. Realistic is light while Refraction
+  // is 0 (nothing to bend, see the header).
+  const isLight = () => params.amount === 0;
+  const syncClass = () => root.classList.toggle('glass-normal', on && isLight()); // css/glass-normal.css (the light paint) reads it; Classic and a bending Realistic never carry it
 
   // Realistic is drawn by the graphics card: the renderer (js/glass-gpu.js) and what it may not take. It draws the surfaces that sit on the page; these bend HTML (the
   // controls and text under them, which a canvas below the page cannot see), so they keep their SVG filters.
   let gpu = null; // the renderer while the graphics card is drawing Realistic, otherwise null
   let gpuFailed = false; // WebGL or the picture refused: Realistic uses the SVG filters on every surface until the page is reloaded
   const GPU_NOT = '.toast, .sup-pop, .sel-pop, .upd-card, .upd, .applybar, .range-lens, .tab-ind, .ag-scroll-thumb';
-  const gpuWanted = () => on && type === 'realistic' && !isLight() && !gpuFailed && !!window.AulaGpuGlass;
+  const gpuWanted = () => on && !isLight() && !gpuFailed && !!window.AulaGpuGlass;
   const gpuTakes = (el) => !!gpu && !el.closest(GPU_NOT);
   function initGpu() {
     if (gpu || !gpuWanted()) return;
@@ -222,27 +214,26 @@
   root.classList.toggle('glass', on);
   syncClass();
 
-  // ---- Normal glass: one blur for every surface. It is a variable on <html> that every glass rule reads as its backdrop filter (the
+  // ---- Light glass (Realistic with Refraction 0): one blur for every surface. It is a variable on <html> that every glass rule reads as its backdrop filter (the
   // same variable Realistic sets per surface to a url(#filter)), so the stylesheet has a single path and the surfaces need no
   // measuring. Realistic removes it again, because there each surface carries its own.
-  const normalBlur = () => Math.round(params.blur * NORMAL.blur * 10) / 10;
   // Realistic without bending keeps Realistic's own scale (a point of the slider is a pixel of blur, as inside its filters), so
   // dragging Refraction down to 0 does not change how frosted the glass looks.
-  const lightBlur = () => (type === 'normal' ? normalBlur() : Math.round(params.blur * 10) / 10);
+  const lightBlur = () => Math.round(params.blur * 10) / 10;
   function applyNormal() {
     if (root.style) root.style.setProperty('--ag-filter', `blur(${lightBlur()}px)`);
   }
   function clearNormal() {
     if (root.style) root.style.removeProperty('--ag-filter');
   }
-  // A surface of Normal glass needs only its class (the page does the rest); Realistic also gives it a filter, in paint() below.
+  // A surface of light glass needs only its class (the page does the rest); a bending surface also gets a filter, in paint() below.
   function markNormal(el) {
     const panel = el.matches(PANELS);
     el.classList.add(panel ? 'ag-panel' : 'ag');
-    // Realistic's boxes carry a little more frost than its controls (panelFrost), and keep it without the bending. Normal glass has
-    // one blur for every surface, so nothing is set on the surface itself (and an old one is removed).
+    // Realistic's boxes carry a little more frost than its controls (panelFrost), and keep it without the bending. A control has the
+    // one blur of <html>, so nothing is set on it (and an old one is removed).
     if (el.style) {
-      if (panel && type !== 'normal') el.style.setProperty('--ag-filter', `blur(${Math.round((params.blur + panelFrost(true)) * 100) / 100}px)`);
+      if (panel) el.style.setProperty('--ag-filter', `blur(${Math.round((params.blur + panelFrost(true)) * 100) / 100}px)`);
       else if (el.style.getPropertyValue('--ag-filter')) el.style.removeProperty('--ag-filter');
     }
   }
@@ -1024,7 +1015,7 @@
     raf = 0;
     if (!on) return dirty.clear();
     if (isLight()) {
-      // Light glass (Normal, or Realistic with no bending): nothing to measure and no filter to build, a surface only has to be marked.
+      // Light glass (Realistic with no bending): nothing to measure and no filter to build, a surface only has to be marked.
       for (const el of dirty) if (el.isConnected) markNormal(el);
       dirty.clear();
       return;
@@ -1047,7 +1038,7 @@
     }
     if (sweepAfter) sweep();
     if (rootBlurStale) {
-      rootBlurStale = false; // every surface that is shown has its own filter now: the blur Normal left on <html> is not needed
+      rootBlurStale = false; // every surface that is shown has its own filter now: the blur the light glass left on <html> is not needed
       clearNormal();
     }
   }
@@ -1058,7 +1049,7 @@
     const rest = parseFloat(el.style.getPropertyValue('--ag-rest-r'));
     return Number.isFinite(rest) ? rest : parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
   }
-  let rootBlurStale = false; // set when Realistic takes over from Normal, cleared once the surfaces have been painted
+  let rootBlurStale = false; // set when bending glass takes over from light glass, cleared once the surfaces have been painted
   // A surface the GPU draws: the filter's numbers go to the renderer, and the element only keeps its tint (css/glass-gpu.css).
   function paintGpu(el, w, h, radius) {
     const panel = el.matches(PANELS);
@@ -1093,7 +1084,7 @@
       if (live.has(el)) continue;
       live.add(el);
       if (isLight()) markNormal(el); // nothing to measure: marked at once
-      ro.observe(el); // reports the size straight away, which paints it (Normal: only marks it, see flush)
+      ro.observe(el); // reports the size straight away, which paints it (light glass: only marks it, see flush)
     }
     for (const [rng, rec] of lensOf) {
       if (!rng.isConnected) {
@@ -1196,8 +1187,8 @@
     if (!isLight()) warm();
   }
 
-  // ---- changing the type while glass is on (Settings > Theme > Liquid glass > Glass type): the surfaces stay marked and in place, only
-  // what paints them changes, so nothing is rebuilt from scratch.
+  // ---- Refraction reaching 0 or leaving it while glass is on: the surfaces stay marked and in place, only what paints them changes, so
+  // nothing is rebuilt from scratch.
   function leaveRealistic() {
     stopGpu();
     clearTimeout(warmTimer);
@@ -1222,13 +1213,13 @@
     seenDpr = dpr();
     rootBlurStale = true; // the blur on <html> keeps the glass blurred until each surface has its own filter (the next frame)
     warm(); // the sizes the last Realistic session remembered, made while nothing else is happening
-    for (const el of live) ro.observe(el); // Normal did not need the sizes: report them now (a repeated observe changes nothing)
+    for (const el of live) ro.observe(el); // light glass did not need the sizes: report them now (a repeated observe changes nothing)
     repaintAll();
   }
 
-  // After the type or the numbers changed: from the filters to light glass, from light glass to the filters, or on the same path, where
+  // After the numbers changed: from the filters to light glass, from light glass to the filters, or on the same path, where
   // everything is just painted again.
-  // From or to the GPU type, or when the GPU gave up: everything is let go and found again, so each surface lands on the right path.
+  // When the GPU gave up: everything is let go and found again, so each surface lands on the right path.
   function rebuild() {
     release();
     syncClass();
@@ -1245,19 +1236,14 @@
     DEFAULTS,
     LIMITS,
     PRESETS,
-    TYPES,
-    DEFAULT_TYPE,
-    NORMAL,
     clean,
-    cleanType,
+    fromSaved,
     presetOf,
-    normalBlur,
     isLight,
     rim,
     rimSpec,
     rimLight,
     isOn: () => on,
-    type: () => type,
     gpuActive: () => !!gpu,
     gpuFailed: () => gpuFailed,
     gpuStats: () => (gpu ? gpu.stats() : null),
@@ -1270,20 +1256,6 @@
       syncClass();
       if (on) start();
       else release();
-    },
-    // 'normal' or 'realistic'. With glass off it is only remembered, so it is right when glass comes on.
-    setType(next) {
-      next = cleanType(next);
-      if (next === type) return;
-      const wasLight = isLight();
-      if (next === 'realistic') gpuFailed = false; // choosing it again is a new try (WebGL, or the picture, may be fine now)
-      type = next;
-      syncClass();
-      if (!on) return;
-      // The graphics card draws Realistic where it can: to or from it, everything is let go and found again, so each surface lands on
-      // the right path. Without a renderer (no WebGL module) only the paint changes.
-      if (gpu || (next === 'realistic' && window.AulaGpuGlass)) return rebuild();
-      moveTo(wasLight);
     },
     setParams(p) {
       const next = clean({ ...params, ...p });

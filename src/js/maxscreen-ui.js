@@ -464,7 +464,7 @@
     GIF_FITS.forEach((o) => gifFitSeg.append(el('button', { class: 'seg-btn', role: 'radio', 'aria-checked': 'false', type: 'button', 'data-gif-fit': o.id, text: o.label, onclick: () => setGifFit(o.id) })));
     if (window.AulaDragSeg) window.AulaDragSeg.attach(gifFitSeg, { pick: (i) => setGifFit(GIF_FITS[i].id) });
     const gifBody = el('div', { class: 'field', id: 'mxGifBody' },
-      el('div', { class: 'field-head' }, el('h3', { text: 'Custom GIF' }), el('span', { class: 'exp-badge', text: 'Experimental' })),
+      el('div', { class: 'field-head' }, el('h3', { text: 'Custom GIF' })),
       el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: 'Picture' }), gifFitSeg),
       el('p', { class: 'hint', text: 'Fill crops the GIF to fill the square screen; Fit shows all of it with black bars.' }),
       el('div', { class: 'mx-cover-row' }, gifPreview, el('div', { class: 'mx-cover-text' }, gifNameLine, gifInfoLine, gifNoteLine)),
@@ -484,14 +484,14 @@
     // them can put each where it belongs: the Lighting page puts the cover under the lighting controls and the GIF under the effects.
     const coverNode = el('div', { class: 'group', id: 'mxCoverCard' },
       el('div', { class: 'field' },
-        el('div', { class: 'field-head' }, el('h3', { text: 'Screen cover' }), el('span', { class: 'exp-badge', text: 'Experimental' })),
+        el('div', { class: 'field-head' }, el('h3', { text: 'Screen cover' })),
         el('div', { class: 'row' }, el('span', { class: 'grow fh-label', text: 'Show the cover of what’s playing' }), onBtn),
         hint),
       body);
     const gifNode = el('div', { class: 'group', id: 'mxGifCard' }, gifBody);
 
     const HINT_SQUARE = 'The cover as one still picture. Quick to send.';
-    const HINT_VINYL = `The cover is cut into a record that turns by itself on the keyboard. The keyboard plays the turn from its own memory, so nothing is sent while it spins. But the upload is ${MS.VINYL_FRAMES} pictures instead of one: the keyboard shows its progress bar for much longer (roughly ${Math.round(MS.estimateSeconds(MS.VINYL_FRAMES) / 5) * 5} seconds, an estimate; nobody has timed it on a real screen yet), and a newer cover waits until the upload that is running is done.`;
+    // Vinyl has no description (it used to explain the 16-picture upload at length): the line stays empty, and an empty one takes no room.
 
     // ---- drawing
     function drawPreview() {
@@ -646,7 +646,7 @@
       const idx = Math.max(0, STYLES.findIndex((o) => o.id === state.style));
       for (const b of styleSeg.children) b.setAttribute('aria-checked', b.dataset.coverStyle === state.style ? 'true' : 'false');
       styleSeg.style.setProperty('--i', idx);
-      styleHint.textContent = state.style === 'vinyl' ? HINT_VINYL : HINT_SQUARE;
+      styleHint.textContent = state.style === 'vinyl' ? '' : HINT_SQUARE;
       renderSpeed();
       if (!state.on) return syncSpin();
 

@@ -276,7 +276,7 @@ test('the screen editor is the TFT Editor page, not part of the Lighting page', 
   const ui = read('src/js/max-ui.js');
   assert.match(ui, /const tft = el\('div', \{ id: 'mxTft' \}, screenEditor \? screenEditor\.node : null\);/);
   assert.match(ui, /refs\.sections = \{ lighting, perkey, keyboard, tft \};/);
-  assert.match(ui, /root\.append\(refs\.exp, lighting, perkey, keyboard, tft, refs\.status\);/);
+  assert.match(ui, /root\.append\(\.\.\.\[refs\.exp, lighting, perkey, keyboard, tft, refs\.status\]\.filter\(Boolean\)\);/);
   assert.match(ui, /const SECTION = \{[^}]*tft: 'tft'[^}]*\};/, 'the tab opens that section');
   const lighting = ui.slice(ui.indexOf("const lighting = el('div', { id: 'mxLighting' }"), ui.indexOf('// ---- TFT Editor'));
   assert.doesNotMatch(lighting, /screenEditor/);
@@ -301,10 +301,14 @@ test('every page the editor needs is still styled: no gap above the card on its 
   assert.match(css, /#mxEditorCard \{ margin-top: 0; \}/);
 });
 
-test('the editor has no Erase tool: Draw, Text and Picture, and an eraser button at the end of the quick colours', () => {
+test('the editor has no Erase or Picture tool: Draw and Text, an eraser button at the end of the quick colours, and an Add image button in the colour row', () => {
   const src = read('src/js/maxscreen-editor.js');
   const tools = src.match(/const TOOLS = \[([\s\S]*?)\];/)[1];
-  assert.deepEqual([...tools.matchAll(/id: '(\w+)'/g)].map((m) => m[1]), ['draw', 'text', 'picture'], 'no Erase segment in the tool switch');
+  assert.deepEqual([...tools.matchAll(/id: '(\w+)'/g)].map((m) => m[1]), ['draw', 'text'], 'no Erase or Picture segment in the tool switch');
+  // a picture is added by a button at the right end of the colour row, which opens the file picker
+  assert.match(src, /id: 'mxEdAddImage'[^\n]*onclick: \(\) => fileIn\.click\(\)/);
+  assert.match(src, /hexIn, eyeBtn, addImgBtn\)/, 'the button is in the colour row');
+  assert.doesNotMatch(src, /state\.tool = 'picture'/, 'adding a picture does not switch tools');
   // the button joins the quick colours after the colour dots, as one more round button of the same radio group
   const dots = src.indexOf('for (const q of SWATCHES)');
   const add = src.indexOf('swatchBox.append(eraserBtn)');

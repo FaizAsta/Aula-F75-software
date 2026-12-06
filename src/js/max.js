@@ -6,7 +6,8 @@
  *
  * Source: the byte layouts here come from public notes by people who tried them on real F75 Max keyboards
  * (AULA Studio, VitalyArt/Aula-F75-Max-Driver, rexdotsh/aula-f75-max-screen). Nothing in this file has been run against
- * a physical keyboard by this app's author, so the UI calls the support experimental.
+ * a physical keyboard by this app's author when it was first written; the author has since tried it on a real F75 Max, so the UI
+ * no longer calls the F75 Max experimental.
  *
  * Two links, both found through WebHID:
  *
@@ -17,6 +18,11 @@
  *   2.4G    05ac:024f, usage page 0xff60. 32-byte OUTPUT reports (report id 0) with the low 8 bits of the sum of the
  *           other bytes in byte 31. Carries lighting, response/sleep and the battery query (20 01), whose answer is an
  *           input report 20 01 .. <percent>. It cannot carry the 576-byte per-key table.
+ *
+ * Key assignment (keyMapSteps) is a USB-C write too: begin, a header that selects the layer (04 11 normal, 04 27 Fn), nine data packets (the
+ * same 576-byte shape as the per-key colours, but each record is what a key does), apply and save. It comes from the same public notes
+ * (the decompiled vendor driver; VitalyArt/Aula-F75-Max-Driver writes layers this way) and has not been run against a keyboard by this
+ * app's author. The keyboard cannot be asked what a layer holds, so nothing is read back.
  *
  * What the keyboard will not do is tell us its settings: there is no known command to read lighting or settings back, so
  * the app remembers what it last sent and says so, instead of claiming it verified anything beyond the keyboard's
@@ -227,6 +233,43 @@
     return steps;
   }
 
+  // ---- key assignment
+  const KEYMAP_SELECT = [0x11, 0x27]; // the normal layer, the layer under Fn
+  // A key record is the vendor driver's: [2, modifiers, usage, 0] for a key, [3, usage lo, usage hi, 0] for a media key. A zero record means
+  // "the key stays what the keyboard made it", which is why a layer holding only the changes leaves every other key alone.
+  const KEYMAP_TYPES = new Set([0x02, 0x03]);
+
+  /**
+   * The key table of one layer: 576 bytes, four per key at `index * 4`, aa 55 at bytes 574..575. `entries` maps a key's index to its four
+   * bytes; every key not in it is a zero record. Refuses anything that could not be a key of this keyboard: an index outside the table or
+   * that is not one of this layout's keys, the Fn key (it switches the layer), a record that is not a key or a media key.
+   */
+  function keyMapTable(entries) {
+    const t = new Uint8Array(KEY_PACKETS * PACKET);
+    const keys = new Map(keyLayout().map((k) => [k.led, k.name]));
+    for (const [led, code] of entries) {
+      if (!keys.has(led) || led * 4 + 4 > t.length - TRAILER.length) throw new MaxError(`key ${led} is not a key of this keyboard`);
+      if (keys.get(led) === 'fn') throw new MaxError('The Fn key cannot be changed: it switches the layer.');
+      if (!code || code.length !== 4 || !(code.every((v) => Number.isInteger(v) && v >= 0 && v <= 255))) throw new MaxError('a key record is four bytes');
+      if (code[0] === 0 && code[1] === 0 && code[2] === 0 && code[3] === 0) continue; // the factory key: nothing to write
+      if (!KEYMAP_TYPES.has(code[0]) || code[3] !== 0) throw new MaxError(`key ${led}: this app only writes keys and media keys`);
+      t.set(code, led * 4);
+    }
+    t[t.length - 2] = TRAILER[0];
+    t[t.length - 1] = TRAILER[1];
+    return t;
+  }
+
+  /** begin, select the layer, the nine packets (the keyboard answers the first two steps, not the packets), apply, save. */
+  function keyMapSteps(layer, entries) {
+    if (layer !== 0 && layer !== 1) throw new MaxError(`there is no key layer ${layer}`);
+    const table = keyMapTable(entries);
+    const steps = [begin(), step(layer ? 'select Fn layer' : 'select key layer', command(KEYMAP_SELECT[layer], { 8: KEY_PACKETS }), 'ack')];
+    for (let i = 0; i < KEY_PACKETS; i++) steps.push(step(`keys ${i + 1}/${KEY_PACKETS}`, table.slice(i * PACKET, (i + 1) * PACKET), 'send'));
+    steps.push(apply(), save());
+    return steps;
+  }
+
   /**
    * Response time, sleep and key locks. These are written all at once, and the keyboard cannot be asked what it holds, so
    * every field is sent from what the app remembers.
@@ -257,6 +300,60 @@
     return {
       before: [begin(), step('screen header', command(0x72, { 2: SCREEN.SLOT, 8: chunks & 0xff, 9: chunks >> 8 }), 'ack')],
       after: [step('screen commit', command(0x02), 'ack')],
+    };
+  }
+
+  /**
+   * What the keyboard's USB interfaces say about the screen, read from the descriptors WebHID already published (webhid.js describe()
+   * gives the list; nothing is sent to the keyboard). It answers two questions:
+   *   - the USB-C cable: is the screen interface (usage page 0xff68) there? That is what a picture goes through today.
+   *   - the 2.4G dongle: does it show anything bigger than its 32-byte reports? A picture is 4096-byte chunks on the cable, and nothing
+   *     says how (or whether) the keyboard takes one over 2.4G, so a dongle with only small reports gives nothing to build on, and one
+   *     that shows a larger vendor interface is the lead to follow. It proves nothing either way: it only says where to look.
+   * Returns { cable, dongle, verdict, lines }: the two states, one fixed sentence for each (REACH_TEXT, so they can be translated), and
+   * one technical line per interface for the Diagnostics page and the compatibility report.
+   */
+  const REACH_TEXT = {
+    cable: {
+      missing: 'USB-C cable: not visible to the app.',
+      screen: 'USB-C cable: the screen interface is there.',
+      'no-screen': 'USB-C cable: visible, but its screen interface was not found.',
+    },
+    dongle: {
+      missing: '2.4G dongle: not visible to the app.',
+      small: '2.4G dongle: it only offers small reports, so no interface for pictures is visible. How a picture could reach the keyboard this way is not known.',
+      larger: '2.4G dongle: it offers an interface with larger reports that a picture might go through. Save the compatibility report and send it to the developer.',
+    },
+  };
+
+  function screenReach(list) {
+    const devs = Array.isArray(list) ? list.filter(Boolean) : [];
+    const largest = (a) => (a || []).reduce((m, r) => Math.max(m, r.bytes || 0), 0);
+    const faces = (id) =>
+      devs
+        .filter((d) => d.vid === id.vid && d.pid === id.pid && d.supported !== false) // these ids are shared: another AULA model on them is not this keyboard
+        .flatMap((d) =>
+          (d.collections || []).map((c) => {
+            const page = typeof c.page === 'number' ? c.page : parseInt(c.usagePage, 16) || 0;
+            const io = c.io || {};
+            return { page, usage: c.usage || '', in: largest(io.in), out: largest(io.out), feature: largest(io.feature) };
+          }),
+        );
+    const cable = faces(IDS.cable);
+    const dongle = faces(IDS.dongle);
+    const hex = (n) => '0x' + n.toString(16).padStart(4, '0');
+    const line = (name, id, f) => `${name} ${id.vid.toString(16).padStart(4, '0')}:${id.pid.toString(16).padStart(4, '0')}  usage page ${hex(f.page)}${f.usage ? `, usage ${f.usage}` : ''}  largest report: in ${f.in} B, out ${f.out} B, feature ${f.feature} B`;
+
+    const cableState = !cable.length ? 'missing' : cable.some((f) => f.page === SCREEN.DISPLAY_PAGE) ? 'screen' : 'no-screen';
+    // A vendor interface (usage page 0xff00 and up) with a report bigger than the dongle's 32 bytes, or the screen's own page.
+    const bigger = (f) => f.page === SCREEN.DISPLAY_PAGE || (f.page >= 0xff00 && Math.max(f.in, f.out, f.feature) > REPORT);
+    const dongleState = !dongle.length ? 'missing' : dongle.some(bigger) ? 'larger' : 'small';
+
+    return {
+      cable: cableState,
+      dongle: dongleState,
+      verdict: [REACH_TEXT.cable[cableState], REACH_TEXT.dongle[dongleState]],
+      lines: [...cable.map((f) => line('USB-C cable', IDS.cable, f)), ...dongle.map((f) => line('2.4G dongle', IDS.dongle, f))],
     };
   }
 
@@ -653,6 +750,7 @@
       this.demo = false; // true while the simulated F75 Max is in use (see enterDemo)
       this._real = null; // what the session held before the demo took over
       this._queue = Promise.resolve();
+      this._keyT = null;
       this._on = {};
       this._load();
     }
@@ -932,6 +1030,35 @@
       });
     }
 
+    /**
+     * Writes one key layer from the person's own record of changes (`entries`: key index -> four bytes), the whole layer, USB-C only (the
+     * dongle carries 32 bytes at a time). The keyboard cannot be read, so this says what it sent and what the keyboard acknowledged, no more.
+     */
+    applyKeyMap(layer, entries) {
+      return this._run('key assignment', async () => {
+        if (!this.cable) {
+          throw new MaxError(this.dongle ? 'Key assignment needs the USB-C cable. The 2.4G dongle only carries 32 bytes at a time.' : 'No F75 Max found.');
+        }
+        const r = cableResult(await this.cable.run(keyMapSteps(layer, entries)), 'The keyboard accepted every step. It cannot be read back, so the keys themselves are not checked.');
+        return { ...r, keys: entries.size };
+      });
+    }
+
+    /** What key assignment (keyassign.js ProfileKeyAssign) writes through: the USB-C link, or null. The same object while the same link is in use. */
+    keyTransport() {
+      const link = this.cable;
+      if (!link) return null;
+      if (this._keyT && this._keyT.link === link) return this._keyT;
+      this._keyT = {
+        link,
+        writeKeyMap: async (layer, entries) => {
+          const r = await this.applyKeyMap(layer, entries);
+          return { ok: r.ok, error: r.error, confirmed: r.confirmed };
+        },
+      };
+      return this._keyT;
+    }
+
     applySettings() {
       return this._run('settings', async () => {
         const s = this.settings;
@@ -1063,7 +1190,7 @@
   return {
     IDS, EFFECTS, effect, DIRECTIONS, SLEEP, RESPONSE_NOTES, DEFAULT_LIGHTING, DEFAULT_SETTINGS, KEYS, keyLayout, labelOf,
     PACKET, REPORT, USER_DEFINED, KEY_PACKETS,
-    lightingSteps, userDefinedSteps, keyColorTable, keyColorSteps, settingsSteps, screenSteps, accepted,
+    lightingSteps, userDefinedSteps, keyColorTable, keyColorSteps, keyMapTable, keyMapSteps, settingsSteps, screenSteps, screenReach, REACH_TEXT, accepted,
     rgbCommitReport, rgbReport, responseReport, batteryQuery, parseBattery, withChecksum,
     CableLink, DisplayLink, DongleLink, DemoCableLink, DemoDongleLink, MaxSession, MaxError,
   };

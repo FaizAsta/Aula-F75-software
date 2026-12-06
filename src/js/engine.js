@@ -17,7 +17,7 @@
     colors: { get: P.CMD.GET_COLORS, set: P.CMD.SET_COLORS },
   };
   const ORDER = ['led', 'rgb', 'colors'];
-  const KEY = { backup: 'aula.backup.first', history: 'aula.battery.history', keep: 'aula.keep.settings', keepOn: 'aula.keep.optin', brightMax: 'aula.bright.max', lowLight: 'aula.lowlight.saved', lastColors: 'aula.perkey.last', lastSent: 'aula.perkey.sent' };
+  const KEY = { backup: 'aula.backup.first', history: 'aula.battery.history', keep: 'aula.keep.settings', keepOn: 'aula.keep.optin', brightMax: 'aula.bright.max', lowLight: 'aula.lowlight.saved', lastColors: 'aula.perkey.last', lastSent: 'aula.perkey.sent', perKeyDim: 'aula.perkey.dim' };
   // The low-battery light: the Breathing effect, first palette colour set to red, at half of the keyboard's brightness levels.
   const LOW_LIGHT = { mode: 2, colour: [255, 0, 0], brightness: 0.5, speed: 2 };
   const WAKE_HINT = 'Waking the keyboard. Press any key on it if it stays asleep.';
@@ -134,6 +134,10 @@
       this.restoreRetryMs = opts.restoreRetryMs ?? [4000, 10000, 25000];
 
       this.brightMax = this._loadBrightMax(); // how many brightness levels the app offers; starts at the full 9 (0..9) unless the person chose fewer, and grows when the keyboard reports more
+      // Who dims the per-key colours: 'keyboard' (the default) sends them at full strength and lets the keyboard apply its own brightness
+      // byte, which is what its Fn keys change too, so the keys and the app always agree; 'app' dims the colours it sends and leaves the
+      // byte as a label (see _perKeyShare).
+      this.perKeyDim = this._loadPerKeyDim();
 
       this.productName = ''; // USB product name of the connected interface; a hint at the model
       this.status = 'idle'; // idle | searching | connecting | reading | ready | asleep | unsupported | error
@@ -200,6 +204,16 @@
       this._syncHits = [];
       this._syncOff = false;
       this._restoring = false;
+      // The keyboard tells the host when it has saved something (its own keys changed the lighting, or our commit was kept): the same
+      // 13 0a ... 07 packet as the echo of a commit. These settle the look at it, wait out the keyboard's flash write, and tell an
+      // echo of our own commit from a real change (see _onEvent).
+      this.noticeSettleMs = opts.noticeSettleMs ?? 900;
+      this.echoWindowMs = opts.echoWindowMs ?? 2500;
+      this._noticeTimer = null;
+      this._echoUntil = 0; // until when a notice may be the echo of our own commit
+      this._echoSeen = true;
+      this._heals = []; // when the per-key colours were last put back after the keyboard blanked them (a cap against a ping-pong)
+      this._healRun = null;
     }
 
     // ------------------------------------------------------------ status
@@ -718,10 +732,51 @@
     }
 
     _onEvent(e) {
+      if (e.kind === 7) return this._onNotice();
       if (e.kind !== 2) return;
       this._wakeSeen = true;
       if (this._wakeTimer) clearTimeout(this._wakeTimer);
       this._wakeTimer = setTimeout(() => this.checkOnline(), 250);
+    }
+
+    /**
+     * The keyboard saved something. Right after a commit of ours that is its echo (one per commit, about 0.6 s later, while it writes its
+     * flash); at any other time it is the keyboard's own keys (Fn + brightness, speed or an effect key) having changed the lighting.
+     * Before this, the notice was dropped and the app only found out at its next slow look, which it skipped altogether while it held
+     * unsaved edits or after a failed write, so Fn presses were never followed. Now the lighting block is read once the keyboard has
+     * finished saving, a burst of presses counting as one look.
+     */
+    _onNotice() {
+      const now = Date.now();
+      if (!this._echoSeen && now < this._echoUntil) {
+        this._echoSeen = true; // the echo of our own commit: nothing happened on the keyboard
+        return;
+      }
+      if (!this.transport || this.mode === 'demo') return;
+      this._note('the keyboard says it saved something (its own keys changed the lighting)');
+      let away = false;
+      try {
+        away = !!this.isAway && !!this.isAway();
+      } catch (_) {
+        away = false;
+      }
+      if (away) {
+        // Out of focus (a game in front): nothing is asked of the keyboard. The first look after the window is back is due at once.
+        this._lastSync = 0;
+        return;
+      }
+      if (this._noticeTimer) clearTimeout(this._noticeTimer);
+      this._noticeTimer = setTimeout(() => {
+        this._noticeTimer = null;
+        this._syncFromKeyboard({ announced: true }).catch(() => {});
+      }, this.noticeSettleMs);
+      if (this._noticeTimer.unref) this._noticeTimer.unref();
+    }
+
+    /** A commit is about to go out: its echo is the next notice, and is not a change made on the keyboard. */
+    _expectEcho() {
+      this._echoSeen = false;
+      this._echoUntil = Date.now() + this.echoWindowMs;
     }
 
     /**
@@ -895,6 +950,36 @@
         /* the choice just is not remembered */
       }
       this.emit('change');
+      return v;
+    }
+
+    _loadPerKeyDim() {
+      let raw = null;
+      try {
+        raw = this.storage.getItem(KEY.perKeyDim);
+      } catch (_) {
+        /* unreadable: use the default */
+      }
+      return raw === 'app' ? 'app' : 'keyboard';
+    }
+
+    /**
+     * Chooses who dims the per-key colours ('keyboard' or 'app') and remembers it. While Per-key is the effect the colours on the
+     * keyboard are sent again at once in the new way, so what is lit matches the choice without pressing Apply.
+     */
+    async setPerKeyDim(mode) {
+      const v = mode === 'app' ? 'app' : 'keyboard';
+      if (v === this.perKeyDim) return v;
+      this.perKeyDim = v;
+      try {
+        this.storage.setItem(KEY.perKeyDim, v);
+      } catch (_) {
+        /* the choice just is not remembered */
+      }
+      this.emit('change');
+      if (this.ready && this.mode !== 'demo' && !this.dirtyKeys().length && P.getMode(this.dev0.led) === P.MODE_CUSTOM) {
+        await this._putPerKeyColours('the per-key brightness setting changed').catch(() => {});
+      }
       return v;
     }
 
@@ -1236,41 +1321,146 @@
     /**
      * Notices a change made on the keyboard itself (Fn shortcuts, the knob) while the app is connected and idle,
      * shows it, and remembers it, so a later reset puts back what you chose last rather than something older.
-     * Only reads; it writes nothing to the keyboard.
+     * It only reads, apart from one thing: while Per-key is the effect and the keyboard has blanked its per-key colours (see
+     * _checkPerKeyTable) they are put back.
+     *
+     * `announced` is a look the keyboard asked for (it said it had saved something). That look is never skipped as "churn"
+     * (a person pressing Fn six times in two minutes is not a byte that flips by itself), and one that cannot be made now (a write
+     * is running, edits are waiting, the keyboard is still busy saving) is made again at the next tick instead of being lost.
      */
-    async _syncFromKeyboard() {
-      this._lastSync = Date.now();
+    async _syncFromKeyboard(opts = {}) {
+      const announced = !!opts.announced;
       const t = this.transport;
-      let led;
-      try {
-        led = await t.readBlock(P.CMD.GET_LED, 0, 2);
-      } catch (_) {
-        return this.checkOnline();
-      }
-      if (!this.cur || !this.dev0 || this._applying || this._restoring || this.dirtyKeys().length) return;
-      if (!P.isValidLed(led) || P.sameLed(led, this.dev0.led)) return;
-
-      const now = Date.now();
-      this._syncHits = this._syncHits.filter((x) => now - x < 120000);
-      this._syncHits.push(now);
-      if (this._syncHits.length > 6) {
-        // Some byte changes constantly on this unit. Stop following the keyboard instead of churning the screen.
-        this._syncOff = true;
-        this._note('the lighting block keeps changing by itself; no longer following changes made on the keyboard');
+      if (!t) return;
+      if (announced && (this._applying || this._restoring || this._connecting || this.status !== 'ready' || !this.cur || !this.dev0 || this.dirtyKeys().length)) {
+        this._lastSync = 0;
         return;
       }
-      const changed = [];
-      for (let i = 0; i < led.length && changed.length < 12; i++) {
-        if (i !== P.OFF.APPLY && led[i] !== this.dev0.led[i]) {
-          changed.push(`0x${i.toString(16).padStart(2, '0')}: ${this.dev0.led[i].toString(16).padStart(2, '0')} -> ${led[i].toString(16).padStart(2, '0')}`);
+      this._lastSync = Date.now();
+      let led;
+      try {
+        led = await t.readBlock(P.CMD.GET_LED, 0, announced ? 3 : 2);
+      } catch (_) {
+        if (announced) {
+          this._lastSync = 0; // a keyboard that has only just saved can be slow to answer: look again at the next tick
+          return;
         }
+        return this.checkOnline();
       }
-      this._note(`keyboard changed its own lighting settings (${changed.join(', ') || 'apply flag only'})`);
-      this.dev0.led = led;
-      this.cur.led = led.slice();
-      this._learnBrightness(led);
-      if (!this._lowLight) this._saveKeep({ led }); // while the red light is on, what the keyboard shows is not the person's choice
-      this.emit('change');
+      if (!this.cur || !this.dev0 || this._applying || this._restoring || this.dirtyKeys().length) {
+        if (announced) this._lastSync = 0;
+        return;
+      }
+      if (!P.isValidLed(led)) return;
+      const changed = !P.sameLed(led, this.dev0.led);
+      if (changed) {
+        if (!announced) {
+          const now = Date.now();
+          this._syncHits = this._syncHits.filter((x) => now - x < 120000);
+          this._syncHits.push(now);
+          if (this._syncHits.length > 6) {
+            // Some byte changes constantly on this unit. Stop following the keyboard instead of churning the screen.
+            this._syncOff = true;
+            this._note('the lighting block keeps changing by itself; no longer following changes made on the keyboard');
+            return;
+          }
+        }
+        const changes = [];
+        for (let i = 0; i < led.length && changes.length < 12; i++) {
+          if (i !== P.OFF.APPLY && led[i] !== this.dev0.led[i]) {
+            changes.push(`0x${i.toString(16).padStart(2, '0')}: ${this.dev0.led[i].toString(16).padStart(2, '0')} -> ${led[i].toString(16).padStart(2, '0')}`);
+          }
+        }
+        this._note(`keyboard changed its own lighting settings (${changes.join(', ') || 'apply flag only'})`);
+        this.dev0.led = led;
+        this.cur.led = led.slice();
+        this._learnBrightness(led);
+        if (!this._lowLight) this._saveKeep({ led }); // while the red light is on, what the keyboard shows is not the person's choice
+        this.emit('change');
+      } else if (announced) {
+        this._note('the keyboard said it saved something, but its lighting block is the same as before');
+      }
+      // The keyboard's own keys (or the change itself) can leave the per-key colours blank: look, and put them back if so.
+      if (announced || changed) await this._checkPerKeyTable(announced ? "the keyboard's own change" : 'a change on the keyboard');
+    }
+
+    /** Per-key is the effect running on the keyboard now. */
+    _perKeyOn() {
+      return !!this.dev0 && P.getMode(this.dev0.led) === P.MODE_CUSTOM;
+    }
+
+    /** The per-key colours as the person has them, at full strength. What the keyboard holds may be blank or dimmed, so the app's own copy comes first. */
+    _masterColours() {
+      const want = this.dev0 && this.dev0.colors ? this.dev0.colors.length : 0;
+      if (!want || this.mode === 'demo') return null;
+      if (!this._lastColors) this._lastColors = this._readStored(KEY.lastColors);
+      if (this._lastColors && this._lastColors.length === want) return this._lastColors.slice();
+      return this._perKeyColours();
+    }
+
+    /**
+     * After the keyboard changed its own lighting while Per-key was the effect: what does it hold for the keys now? The answer goes
+     * in the connection log, so a report shows what the keyboard did with the colours on an Fn press, and one case is repaired:
+     * every colour blanked while the app has colours it sent (the keys went dark and stayed dark). A table that is merely different
+     * is left alone: it may be what the person set on the keyboard or in other software.
+     */
+    async _checkPerKeyTable(why) {
+      const t = this.transport;
+      if (!t || this.mode === 'demo' || !this.readable.colors || !this._perKeyOn()) return;
+      if (this._applying || this._restoring || this._healRun || this.dirtyKeys().length) return;
+      let held;
+      try {
+        held = await t.readBlock(BLOCKS.colors.get, 0, 2);
+      } catch (_) {
+        return;
+      }
+      if (!this.dev0 || this._applying || this._healRun || this.dirtyKeys().length || held.length !== this.dev0.colors.length) return;
+      const lit = (a) => {
+        let n = 0;
+        for (let i = 0; i < a.length; i++) if (a[i]) n++;
+        return n;
+      };
+      const level = P.getBrightness(this.dev0.led, P.effectOf(P.MODE_CUSTOM));
+      const sent = this._lastSent && this._lastSent.length === held.length ? this._lastSent : null;
+      this._note(`per-key colours after ${why}: ${lit(held)} lit values on the keyboard, level byte ${level}, ${sent ? (P.same(sent, held) ? 'exactly what the app sent' : `not what the app sent (${lit(sent)} lit values)`) : 'nothing of the app to compare with'}`);
+      if (lit(held) > 0) return;
+      const master = this._masterColours();
+      if (!master || !lit(master)) return;
+      const want = P.dimColors(master, this._perKeyShare(this.dev0.led));
+      if (!lit(want)) return; // dark on purpose (level 0 with the app dimming)
+      const now = Date.now();
+      this._heals = this._heals.filter((x) => now - x < 60000);
+      if (this._heals.length >= 4) {
+        this._note('the keyboard keeps blanking the per-key colours: not putting them back again');
+        return;
+      }
+      this._heals.push(now);
+      await this._putPerKeyColours('the keyboard had blanked them');
+    }
+
+    /**
+     * Sends the per-key colours again (at full strength or dimmed, as the brightness setting says) and commits them. Never runs beside
+     * a write of the person's: apply() waits for it.
+     */
+    _putPerKeyColours(why) {
+      if (this._healRun) return this._healRun;
+      const run = (async () => {
+        const t = this.transport;
+        const master = this._masterColours();
+        if (!t || !master || this._applying || !this.dev0) return false;
+        const want = P.dimColors(master, this._perKeyShare(this.dev0.led));
+        this._note(`sending the per-key colours again: ${why}`);
+        await t.writeBlock(BLOCKS.colors.set, want, 0);
+        this._rememberColours(master, want);
+        this._expectEcho();
+        await t.commit().catch(() => {});
+        await sleep(60);
+        return true;
+      })().finally(() => {
+        this._healRun = null;
+      });
+      this._healRun = run;
+      return run;
     }
 
     // ----------------------------------------------------------- battery
@@ -1660,8 +1850,14 @@
       }
     }
 
-    /** How much of full strength the per-key colours go out at: the per-key effect's own brightness level, as a share of the levels. */
+    /**
+     * How much of full strength the per-key colours go out at. With the keyboard dimming (the default) that is always all of it: the
+     * keyboard scales what it shows by the brightness byte of the effect (the byte its Fn keys change as well), so colours that were
+     * dimmed here too were dimmed twice, and one Fn step then moved the keys by a different amount depending on where the level was,
+     * down to nearly dark. With the app dimming it is the effect's own level as a share of the levels.
+     */
     _perKeyShare(led) {
+      if (this.perKeyDim !== 'app') return 1;
       return P.levelShare(P.getBrightness(led, P.effectOf(P.MODE_CUSTOM)), this.brightMax);
     }
 
@@ -1705,6 +1901,7 @@
      */
     async apply(onProgress, opts = {}) {
       if (!this.transport || !this.cur) throw new CommError('not connected');
+      if (this._healRun) await this._healRun.catch(() => {}); // the colours being put back after the keyboard blanked them go first
       if (this._applying) throw new CommError('already applying');
       this._applying = true;
       try {
@@ -1810,6 +2007,7 @@
         }
 
         let committed = true;
+        this._expectEcho();
         try {
           await t.commit();
         } catch (_) {
@@ -1827,12 +2025,19 @@
             try {
               back[k] = await this._readBack(t, k, out[k], intended[k]);
             } catch (err) {
-              // The lighting block is what the person changed: if it cannot be read back, that is reported. The palette and the
-              // per-key colours were acknowledged fragment by fragment as they were written, so a read-back that gets no answer
-              // (the cable cannot give them back at all; a 2.4G link can be slow for one request) leaves that part unchecked.
-              // It used to throw here, so a change that had already reached the keyboard showed "no answer to command 0x49".
-              if (k === 'led' || (!t.optionalBlocks && !(err instanceof CommError))) throw err;
+              // The palette and the per-key colours were acknowledged fragment by fragment as they were written, so a read-back that
+              // gets no answer (the cable cannot give them back at all; a 2.4G link can be slow for one request) leaves that part
+              // unchecked. It used to throw here, so a change that had already reached the keyboard showed "no answer to command 0x49".
+              // The lighting block is the same once its write was acknowledged: it is sent and committed, and a keyboard that is still
+              // busy saving can drop the answer to every try (it did, three times in a row). It used to be rethrown, which left the
+              // person's edit marked as not yet sent and the app asking the keyboard nothing from then on, so it missed every change
+              // made with the Fn keys. A link that is really gone still fails: the checks that follow and the next tick find that.
+              // (The cable has no acknowledgement per fragment, so there a lighting block that cannot be read back is not known to have
+              // landed, and it is still reported as a failure.)
+              if (k === 'led' && (t.optionalBlocks || !(err instanceof CommError))) throw err;
+              if (!t.optionalBlocks && !(err instanceof CommError)) throw err;
               if (!t.optionalBlocks) slowLink = true;
+              if (k === 'led') this._lastSync = 0; // look again at the next tick, to check what the keyboard really holds
             }
           }
           if (!back[k]) {

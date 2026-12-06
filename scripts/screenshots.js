@@ -21,10 +21,14 @@
  *   - an F75 HE on its 2.4G dongle (the simulated keyboard in src/js/he.js, behind the same HID surface a real one has).
  * No keyboard, no Electron and no Windows are needed. The pictures show a simulated keyboard, never real hardware.
  *
+ * Every README picture is the Liquid glass UI over the same photo (scripts/screenshot-background.jpg, set the way a person sets
+ * their own picture in Settings > Theme), in the dark theme except the Light theme picture. To change the photo, replace that
+ * file (about 1920 px on the long side, like the copy the app keeps) and run `npm run screenshots` again.
+ *
  * Environment: CHROMIUM_PATH = a Chromium / Chrome executable to use instead of Playwright's own browser.
  *              SHOT_SCALE    = device pixel ratio (default 2, so the text stays sharp on high-resolution screens).
  *              SHOT_NO_OPTIMIZE = 1 keeps the pictures exactly as the browser made them (needs no sharp, files are bigger).
- *              SHOT_NO_PRESET   = 1 leaves the preset background picture out of the Settings > Theme picture.
+ *              SHOT_NO_BG       = 1 leaves the background photo (scripts/screenshot-background.jpg) out of the pictures.
  */
 'use strict';
 
@@ -79,6 +83,11 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const FAKES = { 'fake-hid': read('test', 'fake-hid.js'), 'fake-cable': read('test', 'fake-cable.js'), 'fake-max': read('test', 'fake-max.js') };
 const BACKGROUNDS = fs.existsSync(path.join(ROOT, 'src', 'img', 'backgrounds')) ? fs.readdirSync(path.join(ROOT, 'src', 'img', 'backgrounds')).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)) : [];
 
+// The photo behind every README picture. It is set like a picture the person chose in Settings > Theme (the app keeps it as a data URL under
+// 'aula.bg'), so Settings > Theme shows it as "Your picture". SHOT_NO_BG=1 leaves it out.
+const SHOT_BG = path.join(__dirname, 'screenshot-background.jpg');
+const SHOT_MEMORY = !process.env.SHOT_NO_BG && fs.existsSync(SHOT_BG) ? { 'aula.bg': 'data:image/jpeg;base64,' + fs.readFileSync(SHOT_BG).toString('base64'), 'aula.bgOpacity': '0.5' } : {};
+
 const previousVersion = (v) => {
   const [a, b, c] = v.split('.').map(Number);
   return c > 0 ? `${a}.${b}.${c - 1}` : b > 0 ? `${a}.${b - 1}.0` : `${a}.0.0`;
@@ -127,6 +136,19 @@ function pageSetup(cfg, fakes) {
     notify: none,
     saveFile: async () => true,
     openFile: async () => null,
+    // The traffic recorder (Settings > Debugging): the desktop app writes a file; here it is "on" with nothing recorded.
+    capture: {
+      append: none,
+      status: async () => ({ on: true, passive: true, official: false, file: '', folder: '', bytes: 0, total: 0, files: 0, error: '' }),
+      set: async () => ({ on: true, passive: true, official: false, file: '', folder: '', bytes: 0, total: 0, files: 0, error: '' }),
+      tail: async () => '',
+      openFolder: async () => true,
+      saveCopy: async () => true,
+      clearOld: async () => 0,
+      openOfficial: async () => ({ ok: true }),
+      closeOfficial: none,
+      onOfficialState: () => none,
+    },
     update: {
       info: async () => ({ enabled: true, current: cfg.version }),
       pending: async () => null,
@@ -237,6 +259,7 @@ const state = { browser: null, base: '' };
 async function open(scenario = 'demo', { theme = 'dark', model = 'f75', demo, extra = {}, memory = {} } = {}) {
   const ctx = await state.browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE, reducedMotion: 'no-preference', colorScheme: theme === 'light' ? 'light' : 'dark' });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(120000); // the Liquid glass UI is slow to paint where the browser has no graphics card (a build machine); a click or a picture may wait
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.stack || e)));
   page.on('console', (m) => m.type() === 'error' && errors.push('console.error: ' + m.text()));
@@ -251,6 +274,9 @@ async function open(scenario = 'demo', { theme = 'dark', model = 'f75', demo, ex
   await wait(900); // the start screen's entrance
   return page;
 }
+
+/** open() in the Liquid glass UI over the background photo: what every README picture is. */
+const openGlass = (scenario = 'demo', opts = {}) => open(scenario, { ...opts, extra: { style: 'glass', ...(opts.extra || {}) }, memory: { ...SHOT_MEMORY, ...(opts.memory || {}) } });
 
 /** The device screen shows one keyboard at a time (the big box): brings the one whose text matches to the front. */
 async function showDevice(page, card) {
@@ -282,15 +308,6 @@ async function enter(page, card = /Demo AULA F75(?! Pro)/, { ready = true } = {}
 const tab = async (page, name, ms = 500) => {
   await page.evaluate((n) => window.aulaApp.setTab(n), name);
   await wait(ms);
-};
-
-// The F75 Max / F75 HE pages share one scrolling box (#maxRoot): a picture is taken from the top of the page, as a person opens it.
-const toTop = async (page) => {
-  await page.evaluate(() => {
-    const box = document.getElementById('maxRoot');
-    if (box) box.scrollTop = 0;
-  });
-  await wait(300);
 };
 
 const settingsPage = async (page, name) => {
@@ -369,7 +386,7 @@ const SHEET_CSS = `
 
 const SHOTS = {
   async start() {
-    const page = await open();
+    const page = await openGlass();
     await wait(900);
     await snap(page, 'start');
     check(page, 'start');
@@ -378,7 +395,7 @@ const SHOTS = {
 
   // The small Demo keyboards button beside Search again opens a list of the simulated keyboards.
   async 'demo-keyboards'() {
-    const page = await open('charging');
+    const page = await openGlass('charging');
     await page.click('#hmStart');
     await page.waitForSelector('#hmDemos');
     await wait(500);
@@ -412,11 +429,9 @@ const SHOTS = {
     }
   },
 
-  // The Support button in the header, with its menu open.
-  // Liquid glass needs a picture to bend, so this one runs over the preset background that ships with the app.
+  // The Lighting tab in the Liquid glass UI, dark theme, over the background photo: the first picture of the README and the website.
   async 'lighting-glass'() {
-    const preset = BACKGROUNDS[0];
-    const page = await open('demo', { extra: { style: 'glass' }, memory: preset ? { 'aula.bgPreset': preset, 'aula.bgOpacity': '0.5' } : {} });
+    const page = await openGlass();
     await enter(page);
     await tab(page, 'lighting', 1200);
     await wait(800);
@@ -425,52 +440,17 @@ const SHOTS = {
     await page.ctx.close();
   },
 
-  // The same Lighting tab with the Realistic type of glass (Settings > Theme > Liquid glass > Glass type): thick glass that bends the picture
-  // at its edge, with a colour fringe. Normal glass is the picture above.
-  async 'lighting-glass-realistic'() {
-    const preset = BACKGROUNDS[0];
-    const page = await open('demo', { extra: { style: 'glass', glassType: 'realistic' }, memory: preset ? { 'aula.bgPreset': preset, 'aula.bgOpacity': '0.5' } : {} });
-    await enter(page);
-    await tab(page, 'lighting', 1200);
-    await wait(800);
-    await snap(page, 'lighting-glass-realistic');
-    check(page, 'lighting-glass-realistic');
-    await page.ctx.close();
-  },
-
+  // The same UI in the light theme.
   async 'light-theme'() {
-    const page = await open('demo', { theme: 'light' });
+    const page = await openGlass('demo', { theme: 'light' });
     await enter(page);
     await snap(page, 'light-theme');
     check(page, 'light-theme');
     await page.ctx.close();
   },
 
-  async sending() {
-    const page = await open();
-    await enter(page);
-    // Slow the simulated keyboard down so the transfer can be caught in the middle.
-    await page.evaluate(() => {
-      const M = window.AulaMock.MockKeyboard.prototype;
-      const send = M.send;
-      M.send = async function (p) {
-        await new Promise((r) => setTimeout(r, 90));
-        return send.call(this, p);
-      };
-    });
-    await page.locator('#effects button').nth(5).click(); // Rainbow wheel
-    await wait(400);
-    await page.click('#btnApply');
-    await page.waitForFunction(() => !document.getElementById('progress').hidden, null, { timeout: 5000 });
-    await wait(700);
-    await snap(page, 'sending');
-    await page.waitForFunction(() => !window.aulaApp.session.dirty, null, { timeout: 30000 });
-    check(page, 'sending');
-    await page.ctx.close();
-  },
-
   async 'per-key'() {
-    const page = await open();
+    const page = await openGlass();
     await enter(page);
     await tab(page, 'perkey');
     await page.click('#pkSelAll');
@@ -485,7 +465,7 @@ const SHOTS = {
   },
 
   async keys() {
-    const page = await open();
+    const page = await openGlass();
     await enter(page);
     await tab(page, 'keys');
     await page.waitForFunction(() => window.aulaApp.keys.ka.state.status === 'ready', null, { timeout: 10000 });
@@ -501,7 +481,7 @@ const SHOTS = {
   },
 
   async charging() {
-    const page = await open('charging');
+    const page = await openGlass('charging');
     await enter(page, /dongle/i);
     await tab(page, 'battery', 1200);
     await snap(page, 'charging');
@@ -509,57 +489,16 @@ const SHOTS = {
     await page.ctx.close();
   },
 
-  // The app is still talking to a keyboard that has not answered yet ("Waking the keyboard, attempt 2 of 3").
-  async connecting() {
-    const page = await open('silent');
-    await page.click('#hmStart');
-    await page.waitForSelector('#hmList .hm-dev');
-    await wait(600);
-    await page.locator('#hmList .hm-dev[data-pos="cur"]').first().click();
-    await page.waitForFunction(() => !document.getElementById('overlay').hidden && /attempt 2/.test(document.getElementById('ovBody').textContent), null, { timeout: 40000 });
-    await wait(400);
-    await snap(page, 'connecting');
-    check(page, 'connecting');
-    await page.ctx.close();
-  },
-
-  // The keyboard answered that it is asleep.
-  async asleep() {
-    const page = await open('asleep');
-    await page.click('#hmStart');
-    await page.waitForSelector('#hmList .hm-dev');
-    await wait(600);
-    await page.locator('#hmList .hm-dev[data-pos="cur"]').first().click();
-    await page.waitForFunction(() => !document.getElementById('overlay').hidden && /asleep/.test(document.getElementById('ovTitle').textContent), null, { timeout: 20000 });
-    await wait(1200);
-    await snap(page, 'asleep');
-    check(page, 'asleep');
-    await page.ctx.close();
-  },
-
-  async settings() {
-    const page = await open();
-    await enter(page);
-    await tab(page, 'settings');
-    await snap(page, 'settings');
-    check(page, 'settings');
-    await page.ctx.close();
-  },
-
+  // Settings > Theme: the background photo is the person's own picture here, so its "Your picture" tile is the selected one.
   async 'settings-theme'() {
-    const page = await open();
+    const page = await openGlass();
     await enter(page);
     await tab(page, 'settings');
     await settingsPage(page, 'theme');
-    const tile = page.locator('#bgPresets .bg-tile[data-preset]').first();
-    // SHOT_NO_PRESET=1 leaves the picture off (the pictures in src/img/backgrounds are shown behind the app otherwise).
-    if (!process.env.SHOT_NO_PRESET && (await tile.count())) {
-      await tile.click();
-      await wait(5200); // the "Background set." note fades out by itself
-    }
+    await wait(500);
     await page.evaluate(() => {
       const box = document.getElementById('bgPresetSet');
-      if (box && !box.hidden) box.scrollIntoView({ block: 'end' }); // the preset pictures, at the bottom of the Theme page
+      if (box && !box.hidden) box.scrollIntoView({ block: 'end' }); // the picture tiles, at the bottom of the Theme page
     });
     await wait(500);
     await snap(page, 'settings-theme');
@@ -567,39 +506,11 @@ const SHOTS = {
     await page.ctx.close();
   },
 
-  // The F75 Max (experimental): a simulated one on its 2.4G dongle, found and opened the way a real one is. Its picture is the white / blue /
-  // purple board (src/img/board, made by scripts/render-board/render.py).
-  async max() {
-    const page = await open('max');
-    await enter(page, /F75 Max/i);
-    await wait(800);
-    await snap(page, 'max');
-    check(page, 'max');
-    await page.ctx.close();
-  },
-
-  // The F75 Max's Lighting section with the Screen cover card (right column, under the lighting controls): a simulated Max on its cable,
-  // and a cover that is "playing".
-  async maxScreen() {
-    const page = await open('maxscreen');
-    await enter(page, /F75 Max/i);
-    await wait(800);
-    await playDemoSong(page);
-    await page.evaluate(() => {
-      const card = document.getElementById('mxCoverCard');
-      if (card) card.scrollIntoView({ block: 'start' }); // the card in view, from its title down
-    });
-    await wait(400);
-    await snap(page, 'max-screen');
-    check(page, 'max-screen');
-    await page.ctx.close();
-  },
-
   // The same card with the Vinyl disc style and its "Disc speed" slider. It also drives the slider the way a person does and checks what reaches
   // the simulated screen (the stream's header holds the frame count and one delay byte per frame, in 2 ms ticks): the loop goes at 50% to begin with,
   // a drag is ONE new upload at the end and not one per step, a speed put back to what the screen shows sends nothing, and the Square style has no slider.
   async maxScreenVinyl() {
-    const page = await open('maxscreen');
+    const page = await openGlass('maxscreen');
     await enter(page, /F75 Max/i);
     await wait(800);
     const ok = (c, m) => {
@@ -616,13 +527,13 @@ const SHOTS = {
     const speed = () => page.evaluate(() => Number(document.getElementById('mxCoverSpeed').value));
 
     await playDemoSong(page); // the Square style sends the still first
-    await page.waitForFunction(() => window.aulaApp.max.max.display && window.aulaApp.max.max.display.device.chunks.length >= 9, null, { timeout: 15000 });
+    await page.waitForFunction(() => window.aulaApp.max.max.display && window.aulaApp.max.max.display.device.chunks.length >= 9, null, { timeout: 120000 });
     ok(await hidden(), 'the Square style has no speed slider');
     await forgetSent();
 
     // Vinyl: the slider shows up at 50%, and the loop goes with 16 frames of 224 ms (header byte 112)
     await page.click('#mxCoverStyle [data-cover-style="vinyl"]');
-    await page.waitForFunction(() => window.aulaApp.max.max.display.device.chunks.length >= 129, null, { timeout: 20000 });
+    await page.waitForFunction(() => window.aulaApp.max.max.display.device.chunks.length >= 129, null, { timeout: 120000 });
     await wait(500);
     ok(!(await hidden()), 'the Vinyl style shows the speed slider');
     ok((await speed()) === 50, `the disc starts at 50% (${await speed()})`);
@@ -665,7 +576,7 @@ const SHOTS = {
     ok(new RegExp(`^${end}% · one turn in [0-9.]+ s$`).test(await page.textContent('#mxCoverSpeedVal')), `the value follows the slider: ${await page.textContent('#mxCoverSpeedVal')}`);
     await wait(350);
     ok((await sent()) === 0, `nothing is sent right after the slider moved (${await sent()} chunks)`);
-    await page.waitForFunction(() => window.aulaApp.max.max.display.device.chunks.length >= 129, null, { timeout: 20000 });
+    await page.waitForFunction(() => window.aulaApp.max.max.display.device.chunks.length >= 129, null, { timeout: 120000 });
     await wait(1500);
     ok((await sent()) === 129, `one upload, not one per step (${await sent()} chunks)`);
     const ticks = await want(end);
@@ -686,7 +597,7 @@ const SHOTS = {
       await forgetSent();
       await page.fill('#mxCoverSpeed', String(pct));
       await page.dispatchEvent('#mxCoverSpeed', 'input');
-      await page.waitForFunction(() => window.aulaApp.max.max.display.device.chunks.length >= 129, null, { timeout: 20000 });
+      await page.waitForFunction(() => window.aulaApp.max.max.display.device.chunks.length >= 129, null, { timeout: 120000 });
       await wait(400);
       h = await header();
       const t = await want(pct);
@@ -703,8 +614,8 @@ const SHOTS = {
     await page.ctx.close();
   },
 
-  // The F75 Max's TFT Editor page: a picture drawn and lettered by hand, with a second frame, as the page shows it. It also drives the editor
-  // the way a person does (drag to draw, add text, place it, add a frame, preview, upload) and fails when any of it does not work.
+  // The F75 Max's TFT Editor page, driven the way a person does (drag to draw, add text, place it, add a frame, preview, upload, export): it fails when
+  // any of it does not work. It writes no picture, because the README does not show the editor.
   async maxEditor() {
     const page = await open('maxscreen');
     await enter(page, /F75 Max/i);
@@ -809,18 +720,6 @@ const SHOTS = {
     ok(await page.evaluate(() => document.getElementById('mxEditorCard').dataset.playing === '1'), 'preview plays');
     await page.click('#mxEdPlay');
     await page.click('#mxEdGrid');
-    // the card is taller than the app's default window, so this picture is taken in a taller one to show all of it
-    await page.setViewportSize({ width: W, height: 1340 });
-    await wait(400);
-    await page.evaluate(() => {
-      const card = document.getElementById('mxEditorCard');
-      if (card) card.scrollIntoView({ block: 'start' });
-    });
-    await wait(500);
-    await snap(page, 'max-editor');
-    await page.setViewportSize({ width: W, height: H });
-    await wait(300);
-
     // upload: two frames go as a loop over the cable's screen interface
     await page.click('#mxEdSend');
     await page.waitForFunction(() => window.aulaApp.max.max.last && window.aulaApp.max.max.last.name === 'screen', null, { timeout: 15000 });
@@ -839,24 +738,9 @@ const SHOTS = {
     await page.waitForFunction(() => window.__saved, null, { timeout: 5000 });
     const saved = await page.evaluate(() => window.__saved);
     ok(saved.base64 && saved.head === 'GIF89a' && saved.bytes > 100 && saved.name === 'aula-screen.gif', `export hands a GIF to the Save dialog: ${JSON.stringify(saved)}`);
-    check(page, 'max-editor');
+    check(page, 'maxEditor');
     await page.ctx.close();
   },
-
-  // The F75 HE (experimental): a simulated one on its 2.4G dongle, found and opened the way a real one is.
-  async he() {
-    const page = await open('he');
-    await enter(page, /F75 HE/i);
-    await wait(800);
-    await tab(page, 'perkey');
-    await page.click('#mxFillAll'); // Playwright scrolls the page to reach the button, and the next tab opens at the same scroll position
-    await wait(700);
-    await toTop(page);
-    await snap(page, 'he-perkey');
-    check(page, 'he');
-    await page.ctx.close();
-  },
-
 };
 
 // ------------------------------------------------------------------------------------------------------------- main

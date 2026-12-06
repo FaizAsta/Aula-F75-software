@@ -21,6 +21,13 @@
  *   0x10  read the device info (ids, firmware, battery and charging state)
  *   0x13  read the lighting block        0x23  write it (16 bytes)
  *   0x14  read the per-key colour table  0x24  write it (126 records of 4 bytes: key, r, g, b)
+ *   0x12  read the key table             0x22  write it (126 records of 4 bytes, what each key does)
+ *   0x16  read the Fn layer's key table  0x26  write it (the same format)
+ *
+ * The key tables are for key assignment (keyassign.js). Only the read of the normal layer (0x12) was seen working on a real F75 HE (the
+ * capture above: the driver reads it when it connects, and the 126 records it gets back are the keyboard's factory keys). The two writes,
+ * and the whole Fn layer (0x16 / 0x26), come from the decoded driver only: nobody has seen them work on this keyboard. So they are only ever sent the way
+ * the driver sends them (read the table, change the keys the person edited, write all of it back), see keyTransport().
  *
  * It never sends the commands that can wipe or brick a board: 0x0f (factory reset), 0x4f (firmware flash), 0x64 / 0x65
  * (calibration), 0x66 / 0x67, 0x30 / 0x31. The Hall-effect settings (actuation point, Rapid Trigger, SOCD, dead zones) are
@@ -62,7 +69,7 @@
   const MAGIC = 0xaa;
   const REPLY = 0x55;
   const HEAD = 8; // the payload starts at byte 8 of a frame
-  const CMD = { INFO: 0x10, GET_LIGHT: 0x13, GET_KEYS: 0x14, SET_LIGHT: 0x23, SET_KEYS: 0x24 };
+  const CMD = { INFO: 0x10, GET_LIGHT: 0x13, GET_KEYS: 0x14, SET_LIGHT: 0x23, SET_KEYS: 0x24, GET_KEYMAP: 0x12, GET_FNMAP: 0x16, SET_KEYMAP: 0x22, SET_FNMAP: 0x26 };
   /** The only commands this module will ever build a frame for. */
   const SAFE = new Set(Object.values(CMD));
   const INFO_SIZE = 0x38;
@@ -73,6 +80,11 @@
   const LED_COUNT = 128;
   const KEYS_SIZE = LED_COUNT * 4;
   const KEYS_READ = 126 * 4;
+  // What each key does (key assignment): 126 records of four bytes, the table the vendor driver reads and writes. A real F75 HE answers a
+  // read of it page by page, and its answer for the keys is the same whether 504 or 512 bytes are asked for.
+  const KEYMAP_SIZE = 126 * 4;
+  // The 512 bytes a real F75 HE (firmware V1.55) sent for 0x12 to AULA's own driver: its factory keys. The simulated keyboard holds them.
+  const REAL_KEYMAP_HEX = '02002900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003e200000200350002001e0002001f00020020000200210002002200020023000200240002002500020026000200270002002d0002002e0002005300020054000200550002002b000200140002001a0002000800020015000200170002001c000200180002000c00020012000200130002002f000200300002005f000200600002006100020039000200040002001600020007000200090002000a0002000b0002000d0002000e0002000f0002003300020034000200310002005c0002005d0002005e000200e10002001d0002001b0002000600020019000200050002001100020010000200360002003700020038000200e500020028000200590002005a0002005b000200e0000200e3000200e20002002c000200e6000200af00020065000200e40002005000020051000200520002004f0002002a0002006200020063000200580003920100020032000200640002004600020047000200e700020048000200490002004a0002004b0002004c0002004d0002004e0003560000020057000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
   const CUSTOM = 20; // lighting mode that shows the per-key table
   const WAIT_MS = 600; // longest the keyboard is given to answer one frame
   const TRIES = 3; // the vendor driver asks up to three times per frame
@@ -498,7 +510,7 @@
    * it is recorded in `unsafe`.
    */
   class SimKeyboard {
-    constructor({ frame: size = 64, percent = 78, charging = false, identity = IDENTITY, name = 'AULA F75 HE', answers = true, latencyMs = 0, lighting = DEFAULT_LIGHTING, dropFirst = 0, lightBlock = null, infoBlock = null, keyBlock = null } = {}) {
+    constructor({ frame: size = 64, percent = 78, charging = false, identity = IDENTITY, name = 'AULA F75 HE', answers = true, latencyMs = 0, lighting = DEFAULT_LIGHTING, dropFirst = 0, lightBlock = null, infoBlock = null, keyBlock = null, keymapBlock = null, fnmapBlock = null } = {}) {
       this.vendorId = size === 64 ? IDS.cable.vid : IDS.dongle.vid;
       this.productId = size === 64 ? IDS.cable.pid : IDS.dongle.pid;
       this.productName = name;
@@ -517,6 +529,12 @@
       this.light = lightBlock ? Uint8Array.from(lightBlock) : lightingPayload({ ...lighting, rgb: lighting.rgb.slice() });
       this.keys = keyTable(new Map()); // the keyboard's table is 128 records long; a shorter block (the app reads back 126) fills the start
       if (keyBlock) this.keys.set(keyBlock.subarray(0, KEYS_SIZE));
+      // What each key does: the factory keys of a real F75 HE on the normal layer, and a few media keys on the Fn layer
+      this.keymap = Uint8Array.from(REAL_KEYMAP_HEX.match(/../g), (h) => parseInt(h, 16));
+      if (keymapBlock) this.keymap.set(keymapBlock.subarray(0, KEYS_SIZE));
+      this.fnmap = new Uint8Array(KEYS_SIZE);
+      for (const [led, usage] of [[1, 0xe2], [2, 0xea], [3, 0xe9], [4, 0xcd]]) this.fnmap.set([0x03, usage, 0, 0], led * 4);
+      if (fnmapBlock) this.fnmap.set(fnmapBlock.subarray(0, KEYS_SIZE));
       this._l = new Set();
     }
 
@@ -550,7 +568,7 @@
       const len = b[2];
       const off = b[3] | (b[4] << 8);
       this.log.push([cmd, off]);
-      const table = { [CMD.INFO]: this.info, [CMD.GET_LIGHT]: this.light, [CMD.SET_LIGHT]: this.light, [CMD.GET_KEYS]: this.keys, [CMD.SET_KEYS]: this.keys }[cmd];
+      const table = { [CMD.INFO]: this.info, [CMD.GET_LIGHT]: this.light, [CMD.SET_LIGHT]: this.light, [CMD.GET_KEYS]: this.keys, [CMD.SET_KEYS]: this.keys, [CMD.GET_KEYMAP]: this.keymap, [CMD.SET_KEYMAP]: this.keymap, [CMD.GET_FNMAP]: this.fnmap, [CMD.SET_FNMAP]: this.fnmap }[cmd];
       if (!table) {
         this.unsafe.push(cmd);
         return;
@@ -562,7 +580,7 @@
       if (!this.answers) return;
       const reply = b.slice();
       reply[0] = REPLY;
-      if (cmd === CMD.SET_LIGHT || cmd === CMD.SET_KEYS) table.set(b.subarray(HEAD, HEAD + len), off);
+      if (cmd === CMD.SET_LIGHT || cmd === CMD.SET_KEYS || cmd === CMD.SET_KEYMAP || cmd === CMD.SET_FNMAP) table.set(b.subarray(HEAD, HEAD + len), off);
       else reply.set(table.subarray(off, off + len), HEAD);
       setTimeout(() => this._l.forEach((fn) => fn({ reportId: 0, data: new DataView(reply.buffer) })), this.latencyMs);
     }
@@ -737,6 +755,7 @@
       this._other = new WeakSet(); // interfaces the keyboard itself said are another HE model
       this._queue = Promise.resolve();
       this._on = {};
+      this._keyT = null;
       this._load();
     }
 
@@ -1083,6 +1102,40 @@
       }
     }
 
+    /**
+     * The keyboard's key tables, as key assignment (keyassign.js) talks to a keyboard: readBlock / writeBlock / commit. Each read or
+     * write is one job on the session's queue (so it never overlaps a lighting write) and goes only over a link whose keyboard has said it
+     * is an F75 HE, the check every write has. Reads and writes are the whole table (126 records), page by page, each page acknowledged.
+     * The same object is returned for as long as the same link is in use, because key assignment compares it to know the link did not change.
+     * There is no commit step: the vendor driver writes a table and does nothing after it.
+     */
+    keyTransport() {
+      const link = this.cable || this.dongle;
+      if (!link) return null;
+      if (this._keyT && this._keyT.link === link) return this._keyT;
+      const wire = async (name, quiet, fn, note = '') => {
+        const r = await this._run(name, async () => {
+          const l = await this._writer();
+          if (l !== link) throw new HeError('The keyboard changed while its keys were being read.');
+          return { data: await fn(l), note };
+        }, quiet);
+        if (!r.ok) throw new HeError(r.error);
+        return r.data;
+      };
+      this._keyT = {
+        link,
+        readBlock: (_cmd, layer, tries) => wire('read keys', true, (l) => l.read(layer ? CMD.GET_FNMAP : CMD.GET_KEYMAP, KEYMAP_SIZE, tries)),
+        writeBlock: (_cmd, bytes, layer) => {
+          if (!bytes || bytes.length !== KEYMAP_SIZE) throw new HeError(`A key table is ${KEYMAP_SIZE} bytes, not ${bytes ? bytes.length : 0}.`);
+          return wire('key assignment', false, (l) => l.write(layer ? CMD.SET_FNMAP : CMD.SET_KEYMAP, bytes), 'The keyboard acknowledged every page of the key table.').catch((err) => {
+            throw new HeError(`The key table was not acknowledged by the keyboard (${err.message})`);
+          });
+        },
+        commit: async () => {},
+      };
+      return this._keyT;
+    }
+
     applyLighting() {
       if (isSoft(this.lighting.mode)) return this._startSoft();
       this._stopSoft(); // the keyboard is about to be given one of its own effects: this app stops drawing
@@ -1275,7 +1328,7 @@
   }
 
   return {
-    IDS, IDENTITY, SAFE, CMD, EFFECTS, SOFT_EFFECTS, SNAKE, isSoft, snakePath, snakeFrame, effect, DIRECTIONS, BRIGHT_LEVELS, DEFAULT_LIGHTING, KEYS, GRID, keyLayout, labelOf,
+    IDS, IDENTITY, SAFE, CMD, KEYMAP_SIZE, EFFECTS, SOFT_EFFECTS, SNAKE, isSoft, snakePath, snakeFrame, effect, DIRECTIONS, BRIGHT_LEVELS, DEFAULT_LIGHTING, KEYS, GRID, keyLayout, labelOf,
     INFO_SIZE, LIGHT_SIZE, LED_COUNT, KEYS_SIZE, KEYS_READ, CUSTOM,
     frame, readFrames, writeFrames, patchFrames, lightingPayload, parseLighting, keyTable, parseKeyTable, parseInfo, verdictOf, frameSizeOf,
     Link, SimKeyboard, HeSession, HeError,

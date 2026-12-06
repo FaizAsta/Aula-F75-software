@@ -82,7 +82,7 @@ html:not(.glass) {
      js/classic-motion.js presses the control in on pointer down (the scale property, on the press spring) and lets it go on
      the rebound spring. The old CSS squeeze of :active (a transform, 0.18 s) would pile on top of it, so it steps aside while the
      script runs. The ink ripple (motion.css) stays: it is the Classic look of a press. */
-  html.cm-fx :is(.btn, .pill-btn, .icon-btn, .win-btn, .tab-btn, .seg-btn, .effect, .hm-dev, .sp-card, .start-btn, .swatch, .ka-key, .pk-preset):active:not(:disabled) {
+  html.cm-fx :is(.btn, .pill-btn, .icon-btn, .win-btn, .tab-btn, .seg-btn, .effect, .hm-dev, .sp-card, .lp-card, .start-btn, .swatch, .ka-key, .pk-preset):active:not(:disabled) {
     transform: none;
   }
 
