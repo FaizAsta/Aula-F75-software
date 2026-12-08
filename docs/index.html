@@ -14,23 +14,17 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect x='16' y='16' width='480' height='480' rx='112' fill='%230053f1'/%3E%3Cpath d='M221.9 128.4A35.5 35.5 0 0 1 284.6 126.6L396.2 323.3A39.4 39.4 0 0 1 327.7 362.4L252.9 232.2A38.4 38.4 0 0 0 185.8 269.7L216.1 325.3A38.5 38.5 0 0 1 182.3 382.2L115.7 382.2A12 12 0 0 1 104.9 364.8Z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:#fff;--ink:#111;--mut:#666b73;--line:#e8e8ea;--card:#fff;--soft:#f5f5f7;--glass:rgba(255,255,255,.8);
-  --acc:#0053f1;--accd:#0043c4;--glow:transparent;--pre:#111;--shadow:rgba(0,0,0,.25);--font:"Plus Jakarta Sans",system-ui,sans-serif}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--ink:#f4f4f5;--mut:#92959c;--line:#222326;--card:#0c0c0d;--soft:#131315;--glass:rgba(0,0,0,.75);--acc:#4d86ff;--accd:#2f6dff;--pre:#0f0f11;--shadow:rgba(0,0,0,.8)}}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:calc(90px + env(safe-area-inset-top,0px))}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.65 var(--font);-webkit-font-smoothing:antialiased;overflow-x:clip}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:19;pointer-events:none;background:var(--glass)}
-img{max-width:100%;height:auto;display:block}
-a{color:var(--acc)}
-a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
-h1,h2,h3,p,dl,dd,ul{margin:0;padding:0}
-h1,h2,h3{font-weight:600;line-height:1.1;letter-spacing:-.03em}
-h1{font-size:clamp(2.5rem,7.5vw,4.4rem);max-width:12ch;margin:0 auto}
-h2{font-size:clamp(1.7rem,3.6vw,2.2rem)}
-h3{font-size:1.08rem;letter-spacing:-.01em}
+:root{color-scheme:light dark;--bg:#fff;--ink:#1d1d1f;--mut:#6e6e73;--line:#dcdce1;--card:#f5f5f7;--soft:#e8e8ed;--glass:rgba(255,255,255,.75);--acc:#0060df;--accd:#0055d4;--glow:transparent;--pre:#101012;--shadow:rgba(0,0,0,.22);--font:Inter,-apple-system,"Segoe UI",sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--ink:#f5f5f7;--mut:#a1a1a6;--line:#2c2c2e;--card:#121214;--soft:#222226;--glass:rgba(0,0,0,.7);--acc:#4691ff;--pre:#000;--shadow:rgba(0,0,0,.8)}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:calc(90px + env(safe-area-inset-top,0px))}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1.02rem/1.6 var(--font);-webkit-font-smoothing:antialiased;overflow-x:clip}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:19;background:var(--glass)}
+img{display:block;max-width:100%;height:auto}a{color:var(--acc)}h1,h2,h3,p,ul{margin:0;padding:0}
+h1,h2,h3{font-weight:600;letter-spacing:-.04em;line-height:1.08;text-wrap:balance}
+h1{font-size:clamp(2.9rem,9vw,6rem);max-width:11ch;margin:0 auto}h2{font-size:clamp(2rem,5vw,3.3rem);text-align:center}h3{font-size:1.45rem}
+a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 /* liquid glass: the engine from Aula Control 1.5.5 (src/js/glass.js + css/glass.css + css/glass-normal.css), see the script at the bottom.
    Every browser gets Normal glass: one blur, a tint and a painted edge. Chromium also gets Realistic: the script gives each glass
    surface an SVG filter that bends the picture at the rim, and switches the edge to the reflection that filter draws (html.ag-refract). */
@@ -75,49 +69,41 @@ nav a:hover,nav a.on{color:var(--ink)}
   background:rgb(14 16 22/.07);-webkit-backdrop-filter:var(--ag-filter) saturate(1.6) brightness(1.04);backdrop-filter:var(--ag-filter) saturate(1.6) brightness(1.04);box-shadow:var(--ag-rim);
   transition:transform .4s cubic-bezier(.4,0,.2,1),width .4s cubic-bezier(.4,0,.2,1),opacity .25s}
 
-.w{max-width:1004px;margin:0 auto;padding:0 22px}
-header{max-width:960px;min-height:60px}
-.lead{color:var(--mut);font-size:1.08rem;max-width:56ch;margin-top:14px}
-.btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 26px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-weight:500;text-decoration:none;transition:background .15s,border-color .15s}
-.btn:hover{border-color:var(--mut)}
-.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
-.btn.p:hover{background:var(--accd)}
-.btn.s{height:40px;padding:0 18px;font-size:.9rem}
-.btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:30px}
-.hero{text-align:center;padding-top:112px}
-.hero .lead{margin:22px auto 0}
-.small{margin-top:16px;color:var(--mut);font-size:.88rem}
-.shot{width:100%;margin-top:64px;border-radius:16px;border:1px solid var(--line)}
-.hero .notice{max-width:68ch;margin:28px auto 0;color:var(--mut);font-size:.88rem}
-section{padding-top:136px}
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:40px 24px;margin-top:44px}
-.duo img{border-radius:12px;border:1px solid var(--line);margin-bottom:18px}
-.duo p{color:var(--mut);margin-top:6px}
-.list{margin-top:56px}
-.list div{display:grid;grid-template-columns:220px 1fr;gap:6px 24px;padding:20px 0;border-top:1px solid var(--line)}
-.list dt{font-weight:600}.list dd{color:var(--mut)}
-.rows{list-style:none;margin-top:36px}
-.rows li{display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-top:1px solid var(--line);font-weight:600}
-.rows span{font-weight:400;color:var(--mut)}.rows .ok{color:var(--acc);font-weight:500}
-.note{margin-top:18px;max-width:72ch;color:var(--mut);font-size:.92rem}
-.shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;margin:36px -22px 0;padding:0 22px 14px;scroll-padding:0 22px;scrollbar-width:thin}
-figure{margin:0;flex:0 0 min(82%,460px);scroll-snap-align:start}
-figure img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
-details{border-top:1px solid var(--line)}
-.how{margin-top:36px;border-bottom:1px solid var(--line)}
-summary{display:flex;justify-content:space-between;gap:16px;padding:20px 0;font-weight:600;cursor:pointer;list-style:none}
-summary::-webkit-details-marker{display:none}
-summary::after{content:"+";color:var(--mut);font-weight:400}details[open] summary::after{content:"−"}
-ol{margin:0 0 24px;padding-left:20px;color:var(--mut)}
-li{margin:0}ol li{margin-bottom:12px;padding-left:6px}ol b{color:var(--ink);font-weight:600}
-code{font:500 .85em ui-monospace,Consolas,monospace;color:var(--ink);background:var(--soft);padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
-.cmd{position:relative;margin-top:10px}
-pre{margin:0;padding:14px 84px 14px 16px;border-radius:10px;background:var(--pre);color:#e4e4e7;white-space:pre-wrap;overflow-wrap:anywhere;font:.8rem/1.6 ui-monospace,Consolas,monospace}
-.copy{position:absolute;top:50%;right:10px;transform:translateY(-50%);padding:4px 12px;border-radius:999px;border:1px solid #444;background:#222;color:#eee;font:500 .78rem var(--font);cursor:pointer}
-.cta{text-align:center;padding-top:128px}.cta .lead{margin:12px auto 0}
-footer{margin-top:128px;border-top:1px solid var(--line);padding:24px 0 48px;color:var(--mut);font-size:.88rem}
-footer .w{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px}
-.social{display:flex;gap:18px}.social a{color:var(--mut);display:flex;padding:6px}.social a:hover{color:var(--ink)}.social svg{width:20px;height:20px}
+.w{max-width:1084px;margin:0 auto;padding:0 22px}.narrow{max-width:760px}header{min-height:60px}
+.lead{color:var(--mut);max-width:48ch;margin:18px auto 0;text-align:center;font-size:1.18rem}
+.btn{display:inline-block;padding:13px 30px;border-radius:99px;background:var(--soft);color:var(--ink);font-weight:500;text-decoration:none}
+.btn.p{background:#0866ff;color:#fff}.btn.p:hover{background:var(--accd)}
+.btns{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:30px}
+.hero{text-align:center;padding-top:104px}.small{color:var(--mut);font-size:.88rem;margin-top:16px}
+.stage{position:relative;isolation:isolate;margin-top:72px}
+.stage::before{content:"";position:absolute;inset:6% 5% -3%;z-index:-1;border-radius:50%;background:linear-gradient(90deg,#ff2d55,#ff9f0a,#30d158,#0a84ff,#bf5af2);filter:blur(70px);opacity:.6}
+.stage img{width:100%;border-radius:clamp(10px,2vw,22px);border:1px solid var(--line)}
+section{padding-top:144px}
+.bento{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:52px}
+.tile{display:flex;flex-direction:column;min-width:0;margin:0;padding:30px 30px 0;border-radius:28px;background:var(--card);overflow:hidden;text-align:center}
+.tile p{color:var(--mut);margin-top:10px}.tile a{display:block;margin-top:auto;padding-top:26px}
+.tile img{width:100%;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0}
+.big,.fx{grid-column:1/-1}.big a{width:100%;max-width:840px;margin-inline:auto}.fx{padding-bottom:36px}
+.caps{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:24px}.caps li{padding:7px 16px;border-radius:99px;background:var(--soft);font-size:.9rem}
+.rows{margin-top:36px}.tabs{justify-content:center;margin-top:32px}
+.tabs button{padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--mut);font:500 .92rem var(--font);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.rows{list-style:none;background:var(--card);border-radius:18px;padding:4px 22px}
+.rows li{display:flex;justify-content:space-between;padding:17px 0;font-weight:600}.rows li+li{border-top:1px solid var(--line)}
+.rows span{font-weight:400;color:var(--mut)}.rows .ok{color:var(--acc);font-weight:600}
+.note{color:var(--mut);font-size:.92rem;margin-top:18px}
+.tabs{display:flex;gap:8px}.panel{background:var(--card);border-radius:18px;padding:24px 24px 12px;margin-top:14px;min-width:0}
+ol{margin:0;padding-left:20px}ol li{margin-bottom:14px;padding-left:6px}
+code{font:.85em ui-monospace,Consolas,monospace;background:var(--soft);padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
+.cmd{margin-top:10px}pre{margin:0 0 8px;padding:14px;border-radius:10px;background:var(--pre);color:#e4e4e7;white-space:pre-wrap;overflow-wrap:anywhere;font:.8rem/1.6 ui-monospace,Consolas,monospace}
+.copy{padding:5px 14px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);font:500 .82rem var(--font);cursor:pointer}
+.cta{margin-top:128px;padding:56px 28px;border-radius:24px;background:#0a0b0e;color:#fff;text-align:center}.cta .btns{justify-content:center}.cta .btn{color:#fff;border-color:#33363e}
+.cta+.note{max-width:70ch;margin:28px auto 0;text-align:center}
+footer{margin-top:72px;padding:24px 0 48px;border-top:1px solid var(--line);color:var(--mut);font-size:.9rem}
+footer .w{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px}.social{display:flex;gap:18px}.social a{color:var(--mut);display:flex;padding:6px}.social svg{width:20px;height:20px}
+.cta{background:var(--card);color:var(--ink)}.cta .btn{color:var(--ink);border:0}.cta .btn.p{color:#fff}
+@media(prefers-color-scheme:light){.stage::before{opacity:.42}}
+@media(prefers-color-scheme:dark){nav .pill{background:rgb(255 255 255/.14)}}
 /* back to top */
 .top{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:15;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;padding:0;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;
   box-shadow:0 8px 24px -10px var(--shadow);opacity:0;visibility:hidden;transform:translateY(12px);transition:.2s}
@@ -167,88 +153,57 @@ dialog img{margin:0 auto;border-radius:12px;max-height:78vh;width:auto}
 .lb-bar button,.lb-x{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;font:400 1.5rem/1 var(--font);cursor:pointer}
 .lb-x{position:absolute;top:-56px;right:0}
 
-@media(max-width:860px){nav{display:none}header{padding-left:16px}.hero{padding-top:72px}section{padding-top:96px}.duo{grid-template-columns:1fr}}
-@media(max-width:600px){.list div{grid-template-columns:1fr}}
+@media(max-width:860px){.hero{padding-top:56px}.stage{margin-top:48px}section{padding-top:96px}.bento{grid-template-columns:minmax(0,1fr)}.tile{padding:26px 22px 0}.fx{padding-bottom:26px}.cta{margin-top:80px}
+header{padding:9px;gap:6px}.brand span,nav a[href^=http]{display:none}nav a{padding:8px 11px;font-size:.86rem}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+header{height:60px;padding:12px}header .brand{flex:none}header .brand svg{display:block;width:36px;height:36px}nav a{line-height:20px}
 </style>
 </head>
 <body>
 
 <header>
-  <a class="brand" href="#top"><svg viewBox="0 0 512 512" aria-hidden="true"><rect x="16" y="16" width="480" height="480" rx="112" fill="#0053f1"/><path d="M221.9 128.4A35.5 35.5 0 0 1 284.6 126.6L396.2 323.3A39.4 39.4 0 0 1 327.7 362.4L252.9 232.2A38.4 38.4 0 0 0 185.8 269.7L216.1 325.3A38.5 38.5 0 0 1 182.3 382.2L115.7 382.2A12 12 0 0 1 104.9 364.8Z" fill="#fff"/></svg>Aula Control</a>
-  <nav aria-label="Main"><span class="pill" aria-hidden="true"></span>
-    <a href="#features">Features</a><a href="#models">Keyboards</a><a href="#screenshots">Screenshots</a><a href="#download">Install</a><a href="https://discord.gg/BdeQygyRwN">Discord</a>
-  </nav>
+  <a class="brand" href="#top" aria-label="Aula Control"><svg viewBox="0 0 512 512" aria-hidden="true"><rect x="16" y="16" width="480" height="480" rx="112" fill="#0053f1"/><path d="M221.9 128.4A35.5 35.5 0 0 1 284.6 126.6L396.2 323.3A39.4 39.4 0 0 1 327.7 362.4L252.9 232.2A38.4 38.4 0 0 0 185.8 269.7L216.1 325.3A38.5 38.5 0 0 1 182.3 382.2L115.7 382.2A12 12 0 0 1 104.9 364.8Z" fill="#fff"/></svg><span>Aula Control</span></a>
+  <nav aria-label="Main"><span class="pill" aria-hidden="true"></span><a href="#features">Features</a><a href="#models">Keyboards</a><a href="#download">Install</a><a href="https://discord.gg/BdeQygyRwN">Discord</a></nav>
 </header>
-
 <main id="top">
 <div class="w hero">
   <h1>Light up your AULA keyboard.</h1>
-  <p class="lead">A free, unofficial app for AULA F75 keyboards. Lighting, per-key colour, battery level and a live preview.</p>
-  <div class="btns"><a class="btn p" data-dl href="https://github.com/FaizAsta/Aula-F75-software/releases">Download</a><a class="btn" href="#screenshots">See screenshots</a></div>
-  <p class="small">Windows 10 and 11, and 64-bit Linux. No account, no ads.</p>
-  <img class="shot" fetchpriority="high" src="screenshots/lighting-glass.png" width="2400" height="1600" alt="The Lighting tab with a live preview of an AULA F75">
-  <p class="notice">Made for myself, shared for anyone. I built this because AULA’s official software is hard to use. It was made with the help of AI, it is free, and you use it at your own risk. It has only been tested on the AULA F75. The F75 Pro, F87, F75 Max and F75 HE are untested. Not affiliated with AULA.</p>
+  <p class="lead">Lighting, per-key colour and battery for your F75. Free and unofficial.</p>
+  <div class="btns"><a class="btn p" data-dl href="https://github.com/FaizAsta/Aula-F75-software/releases">Download</a><a class="btn" href="#features">See what it does</a></div>
+  <p class="small">Windows 10 and 11, and 64-bit Linux</p>
+  <div class="stage"><img fetchpriority="high" src="screenshots/lighting-glass.png" width="2400" height="1600" alt="The Lighting tab with a live preview of an AULA F75"></div>
 </div>
 <section id="features"><div class="w">
-  <h2>What it does</h2>
-  <p class="lead">Everything you set is sent straight to the keyboard, so it stays after you close the app.</p>
-  <div class="duo">
-    <div><img loading="lazy" src="screenshots/per-key.png" width="2400" height="1600" alt="The Per-key tab with every key painted"><h3>Per-key RGB</h3><p>Paint every key its own colour and see it on a picture of your keyboard as you go.</p></div>
-    <div><img loading="lazy" src="screenshots/charging.png" width="2400" height="1600" alt="The Battery screen while charging"><h3>Battery</h3><p>Level, charging state, low and full alerts, history and an estimate of what is left.</p></div>
-  </div>
-  <dl class="list">
-    <div><dt>Lighting effects</dt><dd>Static, Breathing, Rainbow, Flash away, Raindrops, Rainbow wheel, Ripples, Twinkling stars, Snake, Neon stream, Reactive, Sine wave, Windmill, Color waterfall and Blossom. The F75 Max has 20 effects and the F75 HE has 19.</dd></div>
-    <div><dt>Live preview</dt><dd>A rendered picture of your keyboard that shows the effect you picked.</dd></div>
-    <div><dt>Demo keyboard</dt><dd>No keyboard at hand? Open a demo F75, F75 Max or F75 HE and try every screen.</dd></div>
-    <div><dt>Liquid glass look</dt><dd>Glass panels that blur and bend your background picture. Classic is the default and you can switch any time.</dd></div>
-    <div><dt>Key assignment</dt><dd>Experimental. Change what a key does on the F75, F75 Pro, F87, F75 Max and F75 HE. On the F75 Max it needs the USB-C cable and cannot be checked afterwards.</dd></div>
-  </dl>
+  <h2>Everything stays on the keyboard.</h2>
+  <p class="lead">What you set is sent straight to it, so it stays after you close the app.</p>
+  <div class="bento shots"><figure class="tile big"><h3>Per-key RGB</h3><p>Every key its own colour, shown on your keyboard as you paint.</p><a href="screenshots/per-key.png"><img loading="lazy" src="screenshots/per-key.png" width="2400" height="1600" alt="The Per-key tab with every key painted"></a></figure><figure class="tile "><h3>Battery</h3><p>Level, charging, alerts, history and time left.</p><a href="screenshots/charging.png"><img loading="lazy" src="screenshots/charging.png" width="2400" height="1600" alt="The Battery screen while charging"></a></figure><figure class="tile "><h3>Key assignment</h3><p>Change what a key does. Experimental; the F75 Max needs USB-C and can’t be checked afterwards.</p><a href="screenshots/keys.png"><img loading="lazy" src="screenshots/keys.png" width="2400" height="1600" alt="The Keys tab with Caps Lock changed to F13"></a></figure><div class="tile fx"><h3>15 lighting effects</h3><p>With colour, speed and brightness. The F75 Max has 20 and the F75 HE has 19.</p><ul class="caps"><li>Static</li><li>Breathing</li><li>Rainbow</li><li>Flash away</li><li>Raindrops</li><li>Rainbow wheel</li><li>Ripples</li><li>Twinkling stars</li><li>Snake</li><li>Neon stream</li><li>Reactive</li><li>Sine wave</li><li>Windmill</li><li>Color waterfall</li><li>Blossom</li></ul></div><figure class="tile "><h3>Liquid glass</h3><p>Panels that blur and bend your background. Classic is the default.</p><a href="screenshots/settings-theme.png"><img loading="lazy" src="screenshots/settings-theme.png" width="2400" height="1600" alt="Settings, Theme page with background pictures"></a></figure><figure class="tile "><h3>Light theme</h3><p>For bright rooms.</p><a href="screenshots/light-theme.png"><img loading="lazy" src="screenshots/light-theme.png" width="2400" height="1600" alt="The Lighting tab in the light theme"></a></figure><figure class="tile "><h3>Demo keyboards</h3><p>No keyboard? Try a demo F75, F75 Max or F75 HE.</p><a href="screenshots/demo-keyboards.png"><img loading="lazy" src="screenshots/demo-keyboards.png" width="2400" height="1600" alt="The list of demo keyboards"></a></figure><figure class="tile "><h3>One button to begin</h3><p>Press Start and pick your keyboard.</p><a href="screenshots/start.png"><img loading="lazy" src="screenshots/start.png" width="2400" height="1600" alt="The start screen"></a></figure></div>
 </div></section>
-<section id="models"><div class="w">
+<section id="models"><div class="w narrow">
   <h2>Keyboards</h2>
-  <p class="lead">All five get lighting, per-key RGB, battery and key assignment. Use the 2.4G dongle or USB-C cable for lighting. Bluetooth only gives the battery level.</p>
+  <p class="lead">All five get lighting, per-key RGB, battery and key assignment. Lighting needs the 2.4G dongle or USB-C; Bluetooth only gives the battery level.</p>
   <ul class="rows"><li>F75<span class=ok>Tested</span></li><li>F75 Pro<span>Not tested yet</span></li><li>F87<span>Not tested yet</span></li><li>F75 Max<span>Not tested yet</span></li><li>F75 HE<span>Not tested yet</span></li></ul>
   <p class="note">The F75 HE is experimental. Its lighting commands match what AULA’s own web driver sends to a real F75 HE, but the app’s own writes have not been confirmed on one yet. If a key lights the wrong cap, tell us on Discord.</p>
 </div></section>
-<section id="screenshots"><div class="w">
-  <h2>Screenshots</h2>
-  <p class="lead">The real app, shown with a simulated keyboard. Tap a picture to see it full size.</p>
-  <div class="shots">
-      <figure><a href="screenshots/start.png"><img loading="lazy" width="2400" height="1600" src="screenshots/start.png" alt="The start screen"></a></figure>
-      <figure><a href="screenshots/light-theme.png"><img loading="lazy" width="2400" height="1600" src="screenshots/light-theme.png" alt="The Lighting tab in the light theme"></a></figure>
-      <figure><a href="screenshots/keys.png"><img loading="lazy" width="2400" height="1600" src="screenshots/keys.png" alt="The Keys tab with Caps Lock changed to F13"></a></figure>
-      <figure><a href="screenshots/settings-theme.png"><img loading="lazy" width="2400" height="1600" src="screenshots/settings-theme.png" alt="Settings, Theme page with background pictures"></a></figure>
-      <figure><a href="screenshots/demo-keyboards.png"><img loading="lazy" width="2400" height="1600" src="screenshots/demo-keyboards.png" alt="The list of demo keyboards"></a></figure>
-    </div>
-
-</div></section>
-<section id="download"><div class="w">
+<section id="download"><div class="w narrow">
   <h2>Install</h2>
   <p class="lead">Everything is on the <a href="https://github.com/FaizAsta/Aula-F75-software/releases">Releases page</a>.</p>
-  <div class="how">
-    <details open><summary>Windows 10 and 11</summary><ol>
+  <div class="tabs"><button type="button" data-t="win" aria-pressed="true">Windows</button><button type="button" data-t="lin" aria-pressed="false">Linux (untested)</button></div>
+  <div class="panel" id="win"><ol>
           <li>Download <code>Aula-Control-Setup.exe</code> and run it. No admin rights needed. Or take <code>Aula-Control-Portable.exe</code>, which needs no install.</li>
           <li>If Windows warns about an unknown publisher (the app is not code-signed), choose <b>More info</b>, then <b>Run anyway</b>.</li>
           <li>Close AULA’s official driver. Only one program can use the keyboard at a time.</li>
           <li>Plug in the 2.4G dongle or USB-C cable, press <b>Start</b> and pick your keyboard.</li>
-        </ol></details>
-    <details><summary>Linux, 64-bit (new and untested)</summary><ol>
+        </ol></div><div class="panel" id="lin" hidden><ol>
           <li><b>Ubuntu, Debian, Mint, Pop!_OS:</b> download <code>Aula-Control-amd64.deb</code>, double-click it and press Install. Then unplug and plug the keyboard once.</li>
           <li><b>Any other distro:</b> download <code>Aula-Control-x86_64.AppImage</code>, allow it to run as a program, then double-click it.</li>
           <li>The AppImage cannot set up keyboard access itself. Download <code>99-aula-control.rules</code> from the same release, run this, then replug the keyboard:
             <div class="cmd"><pre>sudo cp 99-aula-control.rules /etc/udev/rules.d/ &amp;&amp; sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre><button class="copy" type="button">Copy</button></div></li>
-        </ol></details>
-  </div>
+        </ol></div>
   <p class="note"><b>No keyboard?</b> Press Start, open <b>Demo keyboards</b> and pick a demo F75, F75 Max or F75 HE. <b>Stuck?</b> Open Settings, Connection help and save a log, then ask on <a href="https://discord.gg/BdeQygyRwN">Discord</a>. The red low-battery light only works while the app is running, so turn on Start with Windows if you want it always on.</p>
-  <div class="cta">
-    <h2>Try it with your keyboard</h2>
-    <p class="lead">It is free. If something does not work, say so on Discord and it can be fixed.</p>
-    <div class="btns"><a class="btn p" data-dl href="https://github.com/FaizAsta/Aula-F75-software/releases">Download</a><a class="btn" href="https://discord.gg/BdeQygyRwN">Join the Discord</a></div>
-  </div>
+  <div class="cta"><h2>Try it with your keyboard</h2><div class="btns"><a class="btn p" data-dl href="https://github.com/FaizAsta/Aula-F75-software/releases">Download</a><a class="btn" href="https://discord.gg/BdeQygyRwN">Join the Discord</a></div></div>
+  <p class="note">Made for myself, shared for anyone. I built this because AULA’s official software is hard to use. It was made with the help of AI, it is free, and you use it at your own risk. It has only been tested on the AULA F75. The F75 Pro, F87, F75 Max and F75 HE are untested. Not affiliated with AULA.</p>
 </div></section>
 </main>
-
 <footer><div class="w">
   <span>Aula Control is not affiliated with AULA.</span>
   <span class="social">
@@ -856,6 +811,18 @@ if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es
 window.addEventListener('resize',function(){mv(act)});
 window.addEventListener('load',function(){mv(act)});
 })();
+</script>
+<script>
+(()=>{
+const tabs=[...document.querySelectorAll('.tabs button')];
+tabs.forEach(b=>b.onclick=()=>tabs.forEach(t=>{t.setAttribute('aria-pressed',t===b);document.getElementById(t.dataset.t).hidden=t!==b}));
+})();
+</script>
+<script>
+/* If index.html is opened without its screenshots folder, load the pictures from the live site. */
+document.querySelectorAll('img[src^="screenshots/"]').forEach(function(i){var done=false;
+  function fix(){if(done)return;done=true;var u='https://faizasta.github.io/Aula-F75-software/'+i.getAttribute('src'),a=i.closest('a');i.src=u;if(a)a.href=u}
+  i.addEventListener('error',fix);if(i.complete&&!i.naturalWidth)fix()});
 </script>
 </body>
 </html>
