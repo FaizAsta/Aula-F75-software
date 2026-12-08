@@ -52,7 +52,7 @@
 **An unofficial Windows and Linux app for AULA F75 keyboards.**<br>
 Battery, lighting effects, per-key RGB and a live preview.
 
-[![Website](https://img.shields.io/badge/WEBSITE-OPEN-0053f1?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=14161f)](https://faizasta.github.io/Aula-F75-software/)
+[![Website](https://img.shields.io/badge/WEBSITE-OPEN-0053f1?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=14161f)](https://faizasta.github.io/Aula-Control/)
 [![Version](https://img.shields.io/github/v/release/FaizAsta/Aula-F75-software?style=for-the-badge&label=VERSION&logo=github&logoColor=white&labelColor=14161f&color=0053f1)](../../releases)
 [![Downloads](https://img.shields.io/github/downloads/FaizAsta/Aula-F75-software/total?style=for-the-badge&label=DOWNLOADS&logo=github&logoColor=white&labelColor=14161f&color=22c55e)](../../releases)
 [![Platform](https://img.shields.io/badge/PLATFORM-WINDOWS%20%7C%20LINUX-0078d4?style=for-the-badge&logo=linux&logoColor=white&labelColor=14161f)](#download)
