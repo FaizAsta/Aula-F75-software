@@ -31,7 +31,7 @@
   const MIN_MS = 20;
   const MAX_MS = 500;
   const DEFAULT_MS = 100;
-  const FILE_MAX_BYTES = 25 * 1024 * 1024;
+  const FILE_MAX_BYTES = 100 * 1024 * 1024;
   // The app keeps what it remembers in one small file that is read when it starts and rewritten whole on every change, and it refuses any
   // single value over 2 MB. Drawings are a few KB a frame; a project of photographs can be much more, so past this it is not kept.
   const SAVE_MAX_CHARS = 1000000;

@@ -74,18 +74,4 @@
 .hm-upd .ico { width: 15px; height: 15px; }
 .hm-upd.hm-upd, .hm-upd.hm-upd:hover { color: var(--ok); }
 
-/* The repository-rename notice: a small amber button beside the app name in the header, and the dialog it opens (same card as above). */
 .top .brand-wrap { justify-self: start; display: flex; align-items: center; gap: 4px; min-width: 0; }
-.warn-btn { flex: none; color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); -webkit-app-region: no-drag; }
-@supports (color: color-mix(in srgb, red 50%, transparent)) { .warn-btn { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); } }
-.warn-btn .ico { width: 16px; height: 16px; }
-.warn-btn:hover { color: var(--warn); }
-@media (max-width: 1120px) {
-  .warn-btn { padding: 0 9px; }
-  .warn-btn span { display: none; }
-}
-#repoWarn .upd-sub { font-weight: 600; }
-.notice-link { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 8px 0; }
-.notice-link span { color: var(--muted); }
-.link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; cursor: pointer; }
-.link-btn:hover { text-decoration-thickness: 2px; }

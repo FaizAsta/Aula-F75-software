@@ -183,6 +183,98 @@
 
   const deviceFor = (vid, pid) => DEVICES.find((d) => d.vid === vid && d.pid === pid) || null;
 
+  // ---------------------------------------------------------- devices added by hand
+
+  /**
+   * Any other keyboard that speaks the F75 protocol (other models on the same chip, or a known model with new USB ids) can be added
+   * without a new build: a list in custom-devices.json in the app's data folder (Settings, Connection help, Open custom devices file).
+   *
+   *   [ { "vid": "0x258a", "pid": "0x010c", "link": "wired", "label": "My keyboard" } ]
+   *
+   * `vid` and `pid` are the USB ids in hex (text like "0x258a", or a JSON number); `link` is "dongle" (20-byte reports) or "wired"
+   * (the USB-C cable's feature report); `family` is "f75" and may be left out. The F75 Max and the F75 HE drivers work with their own
+   * ids only, so a family other than "f75" is refused with a reason instead of being tried. An entry never replaces a built-in one.
+   */
+  const CUSTOM_LINKS = ['dongle', 'wired'];
+
+  function parseUsbId(v) {
+    if (typeof v === 'number') return Number.isInteger(v) && v >= 0 && v <= 0xffff ? v : null;
+    const m = /^(?:0x)?([0-9a-f]{1,4})$/i.exec(String(v == null ? '' : v).trim());
+    return m ? parseInt(m[1], 16) : null;
+  }
+  const hexId = (n) => n.toString(16).padStart(4, '0');
+
+  /** Reads the text of custom-devices.json. Returns { devices: [valid entries], problems: [one sentence per refused entry] }. Never throws. */
+  function parseCustomDevices(text) {
+    const out = { devices: [], problems: [] };
+    let data;
+    try {
+      data = JSON.parse(String(text == null ? '' : text).trim() || '[]');
+    } catch (err) {
+      out.problems.push(`The file is not valid JSON (${err.message}).`);
+      return out;
+    }
+    if (data && !Array.isArray(data) && Array.isArray(data.devices)) data = data.devices;
+    if (!Array.isArray(data)) {
+      out.problems.push('The file must hold a list of devices, like [ { "vid": "0x258a", "pid": "0x010c", "link": "wired" } ].');
+      return out;
+    }
+    const seen = new Set();
+    data.forEach((e, i) => {
+      const at = `Entry ${i + 1}`;
+      if (!e || typeof e !== 'object') return out.problems.push(`${at} is not an object.`);
+      const vid = parseUsbId(e.vid);
+      const pid = parseUsbId(e.pid);
+      if (vid === null || pid === null) return out.problems.push(`${at} needs "vid" and "pid" as USB ids in hex, for example "0x258a".`);
+      const name = `${hexId(vid)}:${hexId(pid)}`;
+      const family = e.family === undefined ? 'f75' : String(e.family);
+      if (family !== 'f75') return out.problems.push(`${at} (${name}): only the F75 family can be added by hand. The F75 Max and F75 HE drivers work with their own USB ids only.`);
+      const link = e.link === undefined ? 'dongle' : String(e.link);
+      if (!CUSTOM_LINKS.includes(link)) return out.problems.push(`${at} (${name}): "link" must be "dongle" or "wired".`);
+      if (deviceFor(vid, pid)) return out.problems.push(`${at} (${name}) is already known to the app.`);
+      if (seen.has(name)) return out.problems.push(`${at} (${name}) is listed twice.`);
+      seen.add(name);
+      const label = typeof e.label === 'string' && e.label.trim() ? e.label.trim().slice(0, 60) : `Custom keyboard (${name})`;
+      out.devices.push({ vid, pid, family: 'f75', link, label });
+    });
+    return out;
+  }
+
+  /** Makes the entries of parseCustomDevices known to the app (deviceFor, the device chooser, the main process). Returns how many were new. */
+  function addDevices(list) {
+    let n = 0;
+    for (const e of list || []) {
+      if (!e || deviceFor(e.vid, e.pid)) continue;
+      DEVICES.push({ id: `custom-${hexId(e.vid)}-${hexId(e.pid)}`, vid: e.vid, pid: e.pid, label: e.label, link: e.link, family: 'f75', supported: true, custom: true });
+      n++;
+    }
+    return n;
+  }
+
+  /** Forgets every device added by hand (the file was changed, or a test is over). */
+  function clearCustomDevices() {
+    for (let i = DEVICES.length - 1; i >= 0; i--) if (DEVICES[i].custom) DEVICES.splice(i, 1);
+  }
+
+  /**
+   * What a USB interface LOOKS like from the descriptor alone (nothing is sent). `collections` is the list webhid.js describe() makes:
+   * { page, usage, io: { in: [{ id, bytes }], out: [...], feature: [...] } }. Returns { family, link, text } or null when it matches no
+   * protocol this app knows. It is a hint for the person and for the compatibility report, never a reason to write to a device.
+   */
+  function classify(collections) {
+    for (const c of collections || []) {
+      const io = c.io || {};
+      const has = (list, id, min) => (list || []).some((r) => r.id === id && (!min || r.bytes >= min));
+      const vendor = c.page >= 0xff00;
+      if (!vendor) continue;
+      if (has(io.out, REPORT_ID) && has(io.in, REPORT_ID)) return { family: 'f75', link: 'dongle', text: 'it has the 20-byte vendor reports (id 0x13) of the F75 dongle protocol' };
+      if (has(io.feature, FEATURE_ID, 500)) return { family: 'f75', link: 'wired', text: 'it has the 519-byte feature report (id 0x06) of the F75 USB-C cable protocol' };
+      if (c.page === 0xff68 && c.usage === 0x61) return { family: 'he', link: 'wired', text: 'it looks like an AULA Hall-effect (HFD) board on USB-C, which this app drives only for the F75 HE' };
+      if (c.page === 0xff13 && has(io.feature, 0, 60)) return { family: 'max', link: 'wired', text: 'it looks like an F75 Max style board on USB-C, which this app drives only for the F75 Max' };
+    }
+    return null;
+  }
+
   /**
    * Firmware effects on the F75. `slot` is the position in the per-effect table
    * (modes 9, 14 and 18 exist in the table but are not present on this keyboard).
@@ -228,6 +320,11 @@
     let s = 0;
     for (let i = 0; i < 19; i++) s += p[i];
     return s & 0xff;
+  }
+
+  /** True when byte 19 of a 20-byte packet (report id in front) is the sum of bytes 0..18. Used to tell a damaged report from a good one. */
+  function sumOk(p) {
+    return !!p && p.length >= PACKET_LEN && p[PACKET_LEN - 1] === checksum(p);
   }
 
   function buildPacket(cmd, total, idx, subLen, data) {
@@ -596,8 +693,8 @@
     FEATURE_ID, FEATURE_LEN, FEATURE_HEAD, WIRE, buildFeature, parseFeature, DEFAULT_PALETTE, defaultRgb, defaultColors,
     FACTORY, factoryLed, factoryRgb,
     REPORT_ID, PACKET_LEN, CHUNK, LED_SIZE, CMD, OFF, MODE_CUSTOM, MODE_OFF, LEVEL_MAX, BRIGHT_CAP, PALETTE_SLOTS, MULTICOLOR,
-    DEVICES, deviceFor, maxModel, heModel, EFFECTS, EFFECT_OFF, effectOf, SLEEP_OPTIONS,
-    checksum, buildPacket, normalizeInput, parseFragment, splitChunks, joinParts, hasAllParts,
+    DEVICES, deviceFor, parseUsbId, parseCustomDevices, addDevices, clearCustomDevices, classify, maxModel, heModel, EFFECTS, EFFECT_OFF, effectOf, SLEEP_OPTIONS,
+    checksum, sumOk, buildPacket, normalizeInput, parseFragment, splitChunks, joinParts, hasAllParts,
     isValidLed, slotByte, getMode, setMode, getBrightness, setBrightness, levelShare, dimColors, getSpeed, setSpeed,
     getColorIndex, setColorIndex, effectiveColorIndex, settleColor, prepareLedForWrite, editsColour, keepLedFor, sameLed, buildSave,
     getSleepValue, setSleepValue,

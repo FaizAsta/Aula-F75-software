@@ -6,7 +6,8 @@
 #   sudo udevadm control --reload-rules && sudo udevadm trigger
 # then unplug and plug the keyboard (or the dongle) again.
 #
-# The ids are the ones in KNOWN_IDS in main.js.
+# The ids are the ones in the DEVICES table of src/js/protocol.js. A keyboard added by hand (Settings, Connection help, Open custom
+# devices file) needs a line of its own here: the compatibility report prints it.
 
 # F75 2.4G dongle
 KERNEL=="hidraw*", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="fa09", TAG+="uaccess"

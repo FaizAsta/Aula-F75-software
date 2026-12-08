@@ -103,7 +103,7 @@ function pageSetup(cfg, fakes) {
   const upd = {};
   window.__upd = upd;
   window.__setMaximized = (m) => winCbs.forEach((cb) => cb({ maximized: !!m }));
-  const keep = { closeToTray: true, openAtLogin: false, startMinimized: false, autoUpdate: true };
+  const keep = { closeToTray: true, openAtLogin: false, startMinimized: false, autoUpdate: true, betaUpdates: false };
   const none = () => {};
   // The media session reader of the desktop app (nowplaying.js): a stand-in the scene below feeds with a cover.
   window.__npHs = new Set();

@@ -117,7 +117,8 @@
   // The app always opens on Lighting. A tab saved by an older version is ignored (and dropped on the next save).
   delete prefs.tab;
   prefs.lowLight = prefs.lowLight !== false; // red breathing light on the keyboard while the battery is low: on unless the person turned it off
-  prefs.frost = prefs.frost !== false; // frosted window (Settings > Theme): on unless the person turned it off
+  prefs.frost = prefs.frost !== false; // frosted window (Settings > Theme, Classic): on unless the person turned it off
+  prefs.glassFrost = prefs.glassFrost === true; // the same switch with Liquid glass: off until the person turns it on (it is a look of its own, see css/glass-frost.css)
   prefs.style = prefs.style === 'glass' ? 'glass' : 'classic'; // Settings > Theme > Style: the original look until Liquid glass is picked
   prefs.styleAsked = prefs.styleAsked === true; // has the person answered "Which UI do you want to use?" yet (asked after Start, once; see stylepick.js)
   prefs.langAsked = prefs.langAsked === true; // has the person answered "Choose your language" yet (asked after Start on a first install, before the UI question; see langpick.js)
@@ -130,6 +131,7 @@
   prefs.stageBgOn = prefs.stageBgOn === true;
   document.documentElement.classList.toggle('no-stage-bg', !prefs.stageBgOn); // lite.css (Classic) does the rest; Liquid glass ignores it
   if (G) prefs.glass = G.fromSaved(prefs.glass); // the four Liquid glass sliders (the old Blur glass numbers are the Default look now)
+  if (G) prefs.glassShape = G.cleanShape(prefs.glassShape); // Customise > Edge shape (circle or squircle); not one of the four numbers, so a look button does not change it
   delete prefs.glassType; // the old Normal / Realistic choice: Realistic is the only Liquid glass now, so the key is dropped on the next save
   // Keyboard model: decides the preview layout and which LED each key is. Unknown or missing falls back to the F75.
   // What the keyboard picture shows: 'live' (follows the keyboard, the original behaviour) or 'picture' (just the board).
@@ -157,12 +159,33 @@
 
   // ----------------------------------------------------------------- session
 
+  // Keyboards the person added by hand (custom-devices.json). The main program reads the file; the page registers the entries in its own
+  // table so the scan treats them like built-in ones. Asked again at most every few seconds, so editing the file needs no restart.
+  let customInfo = { devices: [], problems: [], file: '' };
+  let customAt = 0;
+  async function loadCustomDevices() {
+    if (!host || !host.customDevices || Date.now() - customAt < 4000) return customInfo;
+    customAt = Date.now();
+    try {
+      const r = await host.customDevices();
+      if (r && Array.isArray(r.devices)) {
+        P.clearCustomDevices();
+        P.addDevices(r.devices);
+        customInfo = { devices: r.devices, problems: r.problems || [], file: r.file || '' };
+      }
+    } catch (_) {
+      /* the built-in keyboards still work */
+    }
+    return customInfo;
+  }
+
   let demoKb = null;
   const discover = async () => {
     if (prefs.demo) {
       demoKb = demoKb || new M.MockKeyboard({ latency: 14, battery: 78, ledCount: L.requiredLeds() > 96 ? 126 : 96, layoutKeys: L.KEYS.slice() }); // key layers follow the chosen model
       return [{ io: demoKb, meta: { id: 'demo', mode: 'demo', label: 'Demo keyboard', supported: true } }];
     }
+    await loadCustomDevices();
     return W.discover();
   };
   const session = new E.Session({ discover, storage: store, idleSeconds: host && host.idleSeconds ? () => host.idleSeconds() : null, isAway: () => !prefs.demo && !document.hasFocus() });
@@ -682,7 +705,8 @@
   //   gradient the start colour on the left running into the end colour on the right
   //   rainbow  the colours of the rainbow, left to right
   // The picker, hex box and quick colours edit the "active" stop (start or end), so there is only one place to choose a colour.
-  const PAINT_MODES = ['solid', 'gradient', 'rainbow'];
+  //   image    a picture: every key takes the colour of the part of the picture under it (image-paint.js, image-paint-ui.js)
+  const PAINT_MODES = ['solid', 'gradient', 'rainbow', 'image'];
   const HEX6 = /^#[0-9a-f]{6}$/i;
   const pk = { a: HEX6.test(prefs.pkA) ? prefs.pkA.toLowerCase() : '#7cd6ff', b: HEX6.test(prefs.pkB) ? prefs.pkB.toLowerCase() : '#ff2fa0', stop: 'a' };
   prefs.paint = PAINT_MODES.includes(prefs.paint) ? prefs.paint : 'solid';
@@ -697,6 +721,21 @@
     { name: 'Candy', a: '#ff2fa0', b: '#7cd6ff' },
     { name: 'Ice', a: '#ffffff', b: '#00b4ff' },
   ];
+
+  // The picture editor for Image: its controls go in the Colour column, its picture in a row under the columns (mounted in init).
+  // Choosing a picture, moving the frame or changing the saturation paints every key at once (a preview, like every other paint).
+  const IMG = window.AulaImagePaint && window.AulaImagePaint.createEditor
+    ? window.AulaImagePaint.createEditor({
+        keys: () => L.KEYS,
+        size: () => ({ w: L.WIDTH, h: L.HEIGHT }),
+        onChange: (colors) => {
+          if (session.ready && prefs.paint === 'image') session.paintKeysWith(ALL_LEDS, (led) => colors.get(led) || [0, 0, 0]);
+        },
+        toast: (m, kind) => toast(m, kind),
+        onState: () => scheduleRender(),
+      })
+    : null;
+  const imageReady = () => !!IMG && IMG.hasImage();
 
   const rainbowAt = (t) => P.hsv(t * 0.85, 1, 1);
   /** The colour for a place t (0 = left edge of the keyboard, 1 = right edge) with the paint that is chosen now. */
@@ -733,6 +772,11 @@
    * and Brush, so a stroke matches what Fill all keys would give).
    */
   function paintLeds(leds, fit = false) {
+    if (prefs.paint === 'image') {
+      // The picture decides each key's colour, so there is no span to fit. Nothing to paint with until a picture is chosen (the hint says so).
+      if (!imageReady()) return false;
+      return session.paintKeysWith(leds, (led) => IMG.colorFor(led) || [0, 0, 0]);
+    }
     const sp = pkSpan(fit ? leds : ALL_LEDS);
     return session.paintKeysWith(leds, (led) => {
       const k = KEYMAP.get(led);
@@ -1229,17 +1273,25 @@
     $('#selCount').textContent = `${plural(sel.size, 'key')} selected`;
     for (const b of $$('#segTool .seg-btn')) b.setAttribute('aria-checked', b.dataset.tool === prefs.tool ? 'true' : 'false');
     $('#segTool').style.setProperty('--i', prefs.tool === 'brush' ? 1 : 0);
-    const withWhat = prefs.paint === 'gradient' ? 'the gradient below (each key gets the colour for its place, left to right)' : prefs.paint === 'rainbow' ? 'the rainbow below (each key gets the colour for its place, left to right)' : 'the colour below';
+    const imgMode = prefs.paint === 'image';
+    const withWhat = prefs.paint === 'gradient' ? 'the gradient below (each key gets the colour for its place, left to right)' : prefs.paint === 'rainbow' ? 'the rainbow below (each key gets the colour for its place, left to right)' : imgMode ? 'the picture on the right (each key gets the colour of the part of the picture under it)' : 'the colour below';
+    if (IMG) {
+      IMG.refresh();
+      IMG.setEnabled(ready);
+    }
     $('#toolHint').textContent =
-      (prefs.tool === 'brush'
-        ? `Click or drag across the keys above to paint them with ${withWhat}.`
-        : `Click or drag across the keys above to select them, then press Paint selected${prefs.paint === 'solid' ? '' : ` (the ${prefs.paint} fits those keys)`}.`) +
+      (imgMode && !imageReady()
+        ? 'Choose a picture first. Moving the frame over it then colours the whole keyboard.'
+        : prefs.tool === 'brush'
+          ? `Click or drag across the keys above to paint them with ${withWhat}.`
+          : `Click or drag across the keys above to select them, then press Paint selected${prefs.paint === 'solid' || imgMode ? '' : ` (the ${prefs.paint} fits those keys)`}.`) +
       (ready && !session.readable.colors
         ? ' Over the USB-C cable the keyboard cannot report the colours it shows now, so keys you do not paint go dark when you apply, and the result cannot be read back to check it.'
         : '');
     for (const id of ['pkPaintSel', 'pkSelAll', 'pkSelNone', 'pkAll', 'pkBlack', 'pkInput', 'pkHex', 'pkSwap', 'pkStopA', 'pkStopB']) $('#' + id).disabled = !ready;
     for (const b of $$('#segDir .seg-btn, #pkPresets .pk-preset')) b.disabled = !ready;
-    $('#pkPaintSel').disabled = !ready || sel.size === 0;
+    $('#pkPaintSel').disabled = !ready || sel.size === 0 || (imgMode && !imageReady());
+    $('#pkAll').disabled = !ready || (imgMode && !imageReady());
     $('#pkSelNone').disabled = !ready || sel.size === 0;
     renderPerKeyBrightness(ready);
   }
@@ -1629,7 +1681,15 @@
       rng.style.setProperty('--pf', (v - +rng.min) / (+rng.max - +rng.min));
       $(`#${rng.id}Val`).textContent = `${v}${GLASS_UNITS[k]}`;
     }
+    renderGlassShape();
     renderGlassPreset();
+  }
+  // Customise > Edge shape: the lit button is the saved shape.
+  function renderGlassShape() {
+    const seg = $('#segGlassShape');
+    const btns = $$('.seg-btn', seg);
+    for (const b of btns) b.setAttribute('aria-checked', b.dataset.glassShape === prefs.glassShape ? 'true' : 'false');
+    seg.style.setProperty('--i', Math.max(0, btns.findIndex((b) => b.dataset.glassShape === prefs.glassShape)));
   }
   // Keyboard background (Settings > Theme, Classic only): the card behind the keyboard picture. The class on <html> is what lite.css
   // reads; Liquid glass ignores it (glass.css) and hides the switch, so the choice is kept for when Classic is back.
@@ -1671,6 +1731,7 @@
       prefs.style = style;
       savePrefs();
       G.setParams(prefs.glass);
+      G.setShape(prefs.glassShape);
       G.set(style === 'glass');
       renderStyle();
       renderBackground(); // the frosted window steps aside while the glass paints its own backdrop
@@ -1807,20 +1868,22 @@
   }
   // Frosted window (Windows 11): the switch in Settings > Theme. It only shows through on the default background, so with
   // a picture (preset or the person's own) the window stays solid whatever the switch says. Hidden where it cannot work.
+  // Classic and Liquid glass each keep their own setting (prefs.frost, on by default; prefs.glassFrost, off by default): the
+  // glass over a frosted window is the light kind (js/glass.js, css/glass-frost.css), a look the person chooses.
+  const frostOn = () => (prefs.style === 'glass' ? prefs.glassFrost : prefs.frost);
   function renderFrost(picture) {
     const F = window.AulaFrost;
     const can = !!(F && F.supported);
+    const glass = prefs.style === 'glass';
     $('#frostRow').hidden = !can;
     if (!can) return;
-    $('#swFrost').setAttribute('aria-checked', prefs.frost ? 'true' : 'false');
-    const glass = prefs.style === 'glass';
-    $('#frostHint').textContent = glass
-      ? 'Not shown with the Liquid glass style, which paints its own backdrop.'
-      : picture
-        ? 'Not shown while a background picture is chosen. Remove the picture to see it.'
+    $('#swFrost').setAttribute('aria-checked', frostOn() ? 'true' : 'false');
+    $('#frostHint').textContent = picture
+      ? 'Not shown while a background picture is chosen. Remove the picture to see it.'
+      : glass
+        ? 'Frosted glass over your blurred desktop, like a glass pane. Only with the default background. The glass inside stays light and smooth.'
         : 'Lets the desktop show through the window, blurred. Only with the default background.';
-    picture = picture || glass; // Liquid glass paints its own backdrop, so like a picture it keeps the window solid
-    F.set(prefs.frost && !picture);
+    F.set(frostOn() && !picture);
   }
   // Stops the video layer and lets go of its file (so it can be deleted), and the small preview in Settings too.
   function releaseVideo() {
@@ -2243,6 +2306,7 @@
       `Connected through: ${s.iface || 'nothing'}${s.productName ? `, USB name "${s.productName}"` : ''}`,
       `Spoken to with: ${s.link === 'feature' ? 'feature report 0x06 (USB-C cable protocol)' : s.link === 'output' ? '20-byte reports 0x13 (dongle protocol)' : s.link || 'nothing'}`,
       `Not read from the keyboard: ${s.unread.length ? s.unread.join(', ') : 'nothing missing'}`,
+      `Link statistics: ${window.AulaTransport && window.AulaTransport.describeStats ? window.AulaTransport.describeStats(s.linkStats) : 'not available'}`,
       '',
       'USB devices visible to the app (ids, usages and report sizes come from the descriptor the keyboard already publishes; nothing was sent to it for this):',
     ];
@@ -2255,6 +2319,12 @@
       }
     } catch (err) {
       lines.push(`  could not list devices: ${err.message}`);
+    }
+    await loadCustomDevices();
+    if (customInfo.devices.length || customInfo.problems.length) {
+      lines.push('', `Keyboards added by hand${customInfo.file ? ` (${customInfo.file})` : ''}:`);
+      for (const d of customInfo.devices) lines.push(`  ${d.vid.toString(16).padStart(4, '0')}:${d.pid.toString(16).padStart(4, '0')}  ${d.label}, ${d.link}`);
+      for (const why of customInfo.problems) lines.push(`  refused: ${why}`);
     }
     // What the interfaces say about the F75 Max screen (read from the same descriptors; nothing is sent).
     try {
@@ -2318,7 +2388,7 @@
       }
       for (const d of list) {
         const tag = d.known && d.vendor
-          ? d.supported ? el('span', { class: 'tag good', text: 'Supported' }) : el('span', { class: 'tag warn', text: 'Not supported' })
+          ? d.supported ? el('span', { class: 'tag good', text: d.custom ? 'Added by hand' : 'Supported' }) : el('span', { class: 'tag warn', text: 'Not supported' })
           : el('span', { class: 'tag', text: d.vendor ? 'Vendor interface' : 'Standard input' });
         box.append(
           el('div', { class: 'iface' },
@@ -2730,6 +2800,10 @@
     $('#sleepSel').addEventListener('change', (e) => session.setSleepValue(+e.target.value));
 
     // per-key
+    if (IMG) {
+      $('#pkImgCtl').append(IMG.controls);
+      $('#pkImage').append(IMG.stage);
+    }
     for (const b of $$('#segTool .seg-btn')) {
       b.addEventListener('click', () => {
         prefs.tool = b.dataset.tool;
@@ -2804,7 +2878,8 @@
       renderStageBg();
     });
     $('#swFrost').addEventListener('click', () => {
-      prefs.frost = !prefs.frost;
+      if (prefs.style === 'glass') prefs.glassFrost = !prefs.glassFrost;
+      else prefs.frost = !prefs.frost;
       savePrefs();
       renderFrost(currentBackground().kind !== 'none');
     });
@@ -2861,13 +2936,23 @@
         renderStyle(); // the sliders below follow the look, so Customise starts from it
       });
     }
+    for (const b of $$('#segGlassShape .seg-btn')) {
+      b.addEventListener('click', () => {
+        prefs.glassShape = G.cleanShape(b.dataset.glassShape);
+        G.setShape(prefs.glassShape);
+        savePrefs();
+        renderStyle();
+      });
+    }
     $('#glassCustomBtn').addEventListener('click', () => {
       glassCustomOpen = !glassCustomOpen;
       renderGlassPreset();
     });
     $('#glassReset').addEventListener('click', () => {
       prefs.glass = G.clean(null);
+      prefs.glassShape = G.DEFAULT_SHAPE; // Reset is back to the Default look, edge shape included
       G.setParams(prefs.glass);
+      G.setShape(prefs.glassShape);
       savePrefs();
       renderStyle();
     });
@@ -3003,6 +3088,7 @@
     renderTheme();
     if (G) {
       G.setParams(prefs.glass);
+      G.setShape(prefs.glassShape);
       G.set(prefs.style === 'glass'); // glass.js already read the saved choice before the first paint; this keeps the two in step
     }
     renderStyle();
@@ -3023,6 +3109,14 @@
       if (dimSel.value !== session.perKeyDim) dimSel.value = session.perKeyDim;
     });
     // Everything a developer needs to add support for a keyboard this app does not know, and nothing personal.
+    const devCustom = $('#devCustom');
+    if (devCustom) {
+      devCustom.addEventListener('click', async () => {
+        if (!host || !host.openCustomDevices) return toast('This needs the desktop app.', 'warn');
+        const r = await host.openCustomDevices().catch((err) => ({ ok: false, message: err.message }));
+        toast(r.ok ? 'The list of extra keyboards is open. Save it, and the app picks it up within a few seconds.' : `Could not open it: ${r.message || 'unknown error'}${r.file ? ` (${r.file})` : ''}`, r.ok ? 'info' : 'bad', 8000);
+      });
+    }
     $('#devReport').addEventListener('click', async () => {
       const text = await buildCompatReport();
       const ok = await saveText(`aula-compatibility-report-${new Date().toISOString().slice(0, 10)}.txt`, text);
@@ -3109,7 +3203,7 @@
     // host-only settings
     if (host) {
       $('#cardApp').hidden = false;
-      const map = { swTray: 'closeToTray', swLogin: 'openAtLogin', swHidden: 'startMinimized', swUpdate: 'autoUpdate' };
+      const map = { swTray: 'closeToTray', swLogin: 'openAtLogin', swHidden: 'startMinimized', swUpdate: 'autoUpdate', swBeta: 'betaUpdates' };
       const paint = (st) => {
         for (const [id, key] of Object.entries(map)) $('#' + id).setAttribute('aria-checked', st && st[key] ? 'true' : 'false');
       };

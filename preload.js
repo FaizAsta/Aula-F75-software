@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('aulaHost', {
   getSettings: () => ipcRenderer.invoke('host:get-settings'),
   setSettings: (patch) => ipcRenderer.invoke('host:set-settings', patch),
   version: () => ipcRenderer.invoke('host:version'),
+  customDevices: () => ipcRenderer.invoke('host:custom-devices'), // keyboards added by hand: { devices, problems, file }
+  openCustomDevices: () => ipcRenderer.invoke('host:open-custom-devices'),
   whatsNew: () => ipcRenderer.invoke('host:whats-new'),
   whatsNewSeen: () => ipcRenderer.send('host:whats-new-seen'),
   openSupport: (id) => ipcRenderer.invoke('host:open-support', String(id)),

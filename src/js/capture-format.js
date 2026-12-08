@@ -21,7 +21,7 @@
  * A report identical to the one right before it is not repeated: "same report 23 more times, last at 12:34:57.101".
  */
 (function (root, factory) {
-  const api = factory(typeof require === 'function' && typeof module === 'object' ? tryRequire('./protocol.js') : root.AulaProtocol);
+  const api = factory(typeof require === 'function' && typeof module === 'object' ? tryRequire('./protocol.js') : root.AulaProtocol, typeof require === 'function' && typeof module === 'object' ? tryRequire('./codes.js') : root.AulaCodes);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AulaCaptureFormat = api;
   function tryRequire(p) {
@@ -31,7 +31,7 @@
       return null;
     }
   }
-})(typeof self !== 'undefined' ? self : globalThis, function (P) {
+})(typeof self !== 'undefined' ? self : globalThis, function (P, C) {
   'use strict';
 
   const KINDS = {
@@ -96,6 +96,8 @@
   function createFormatter(opts = {}) {
     const startedAt = opts.startedAt || Date.now();
     const deviceFor = opts.deviceFor || (P && P.deviceFor) || null;
+    // `; READ battery` after the bytes of a report the code book knows (src/js/codes.js). opts.explain === false switches it off.
+    const explainOn = opts.explain !== false && !!C && typeof C.explain === 'function';
     const devs = new Map(); // "src#n" -> { vid, pid, name, link }
     const lastBytes = new Map(); // what the last report with the same start looked like, to show what changed
     let prev = null; // { sig, count, lastT } of the traffic line that was printed last
@@ -143,7 +145,19 @@
       if (r.ms !== undefined && !(TRAFFIC.has(r.k) && r.k !== 'frx')) parts.push(`(${r.ms} ms)`);
       if (r.x) parts.push(r.x);
       if (r.e) parts.push(`FAILED: ${r.e}`);
+      const what = explainOn && TRAFFIC.has(r.k) && r.sum === undefined ? meaning(r) : '';
+      if (what) parts.push(`; ${what}`);
       return parts.join('  ');
+    }
+
+    /** What the code book says this report does ('' when it does not know the report). Never throws: a capture must not fail over a label. */
+    function meaning(r) {
+      try {
+        const dev = r.n !== undefined ? devs.get(`${r.src}#${r.n}`) : null;
+        return C.explain({ kind: r.k, rid: r.rid, bytes: r.h, vid: dev ? dev.vid : undefined, pid: dev ? dev.pid : undefined }, deviceFor, { brief: true });
+      } catch (_) {
+        return '';
+      }
     }
 
     /** What changed since the last report that started with the same two bytes, e.g. "[5] 00->4e  [6] 00->01". */

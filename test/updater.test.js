@@ -274,3 +274,65 @@ test('a huge release text is cut before it reaches the window', async () => {
   const r = await U.fetchReleaseNotes({ repo: REPO, version: '1.5.5', fetch: async () => json({ body: 'a'.repeat(50000) }) });
   assert.ok(r.notes.length <= 6000);
 });
+
+test('"Get beta updates" on: a pre-release is offered like any update, the newest version wins, and drafts still are not', () => {
+  const args = (current, extra = {}) => ({ repo: REPO, current, installable: true, beta: true, ...extra });
+  const beta2 = release({ tag_name: 'v1.5.3-beta.2', prerelease: true, html_url: 'https://github.com/someone/aula-control/releases/tag/v1.5.3-beta.2' });
+  const a = U.pickRelease(beta2, args('1.5.2'));
+  assert.equal(a.version, '1.5.3-beta.2', 'a stable version is offered the beta');
+  assert.equal(a.prerelease, true);
+  assert.equal(a.mode, 'install', 'the installed Windows build can install a beta too');
+  assert.equal(U.pickRelease(beta2, args('1.5.3-beta.1')).version, '1.5.3-beta.2', 'a beta is offered the next beta');
+  assert.equal(U.pickRelease(beta2, args('1.5.3-beta.2')), null, 'not the beta it already has');
+  assert.equal(U.pickRelease(beta2, args('1.5.3')), null, 'a beta is never an update for the final release of its own version');
+  assert.equal(U.pickRelease(beta2, args('1.5.3-beta.1', { installable: false })).mode, 'page');
+  // an unflagged beta tag and a flagged tag without a beta part both count as pre-releases: offered only with the switch on
+  assert.equal(U.pickRelease(release({ tag_name: 'v1.5.3-beta.2', prerelease: false }), args('1.5.2')).prerelease, true);
+  assert.equal(U.pickRelease(release({ tag_name: 'v1.5.3', prerelease: true }), args('1.5.2')).version, '1.5.3');
+  assert.equal(U.pickRelease(release({ tag_name: 'v1.5.3-beta.2', draft: true }), args('1.5.2')), null, 'drafts are never offered');
+  // a stable release is not marked as a pre-release
+  assert.equal(U.pickRelease(release({ tag_name: 'v1.5.3' }), args('1.5.2')).prerelease, false);
+});
+
+test('the switch is off unless it is passed: the same pre-release is refused', () => {
+  const beta2 = release({ tag_name: 'v1.5.3-beta.2', prerelease: true });
+  assert.equal(U.pickRelease(beta2, { repo: REPO, current: '1.5.2', installable: true }), null);
+  assert.equal(U.pickRelease(beta2, { repo: REPO, current: '1.5.2', installable: true, beta: false }), null);
+});
+
+test('with betas on, checking GitHub looks at the newest releases (not only "latest") and takes the highest newer version', async () => {
+  const tag = (t, over = {}) => release({ tag_name: t, prerelease: /-/.test(t), ...over });
+  let asked = '';
+  const list = [tag('v1.5.3-beta.2'), tag('v1.5.3-beta.1'), tag('v1.5.2'), tag('v1.5.1')];
+  const base = { repo: REPO, installable: true, beta: true };
+  const r = await U.checkForUpdate({ ...base, current: '1.5.1', fetch: async (u) => ((asked = u), json(list)) });
+  assert.match(asked, new RegExp(`^https://api\\.github\\.com/repos/${REPO}/releases\\?per_page=\\d+$`));
+  assert.equal(r.status, 'available');
+  assert.equal(r.info.version, '1.5.3-beta.2', 'the beta is newer than the newest stable release');
+  // newest stable beats an older beta of an earlier version
+  const r2 = await U.checkForUpdate({ ...base, current: '1.5.1', fetch: async () => json([tag('v1.5.2-beta.1'), tag('v1.5.2'), tag('v1.5.1')]) });
+  assert.equal(r2.info.version, '1.5.2', 'the final 1.5.2 beats its own beta');
+  // a person on the newest beta has nothing to update to; a person on the final release is not sent back to a beta
+  assert.equal((await U.checkForUpdate({ ...base, current: '1.5.3-beta.2', fetch: async () => json(list) })).status, 'current');
+  assert.equal((await U.checkForUpdate({ ...base, current: '1.5.2', fetch: async () => json([tag('v1.5.2-beta.3'), tag('v1.5.2')]) })).status, 'current');
+  // drafts in the list are skipped; an empty list is "no release yet"
+  assert.equal((await U.checkForUpdate({ ...base, current: '1.5.1', fetch: async () => json([tag('v1.5.3-beta.9', { draft: true }), tag('v1.5.1')]) })).status, 'current');
+  assert.match((await U.checkForUpdate({ ...base, current: '1.5.1', fetch: async () => json([]) })).message, /No release/);
+  // with betas off the same list still gives no pre-release
+  const off = await U.checkForUpdate({ repo: REPO, current: '1.5.1', installable: true, fetch: async (u) => ((asked = u), json(tag('v1.5.2'))) });
+  assert.match(asked, /\/releases\/latest$/);
+  assert.equal(off.info.version, '1.5.2');
+});
+
+test('"Get beta updates" is a setting that is off by default and is wired from the page to the app', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const main = read('main.js');
+  assert.match(main, /const DEFAULTS = \{[^}]*betaUpdates: false/, 'off unless the person switches it on');
+  assert.match(main, /const allowed = \[[^\]]*'betaUpdates'/, 'the page may change it');
+  assert.match(main, /checkForUpdate\(\{[^\n]*beta: !!settings\.betaUpdates/, 'the choice reaches the update check');
+  const html = read('src/index.html');
+  assert.match(html, /id="swBeta"[^>]*aria-checked="false"/, 'the switch starts off');
+  assert.ok(html.indexOf('id="updAutoRow"') < html.indexOf('id="updBetaRow"') && html.indexOf('id="updBetaRow"') < html.indexOf('id="updRow"'), 'it sits under "Check for updates automatically"');
+  assert.match(read('src/js/app.js'), /swBeta: 'betaUpdates'/);
+  assert.match(read('src/js/update.js'), /#updBetaRow'\)\.hidden = false/, 'shown together with the other update rows');
+});

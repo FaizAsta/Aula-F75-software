@@ -64,6 +64,54 @@
   }
   const hex = (p) => Array.from(p, (b) => b.toString(16).padStart(2, '0')).join(' ');
 
+  // ---- link quality
+  // What the app can say about how well a link is doing, kept per link and handed to the compatibility report. Every number is
+  // counted, never guessed: a request is one read or one written fragment, a retry is a request that had to go out again.
+  const newStats = () => ({ requests: 0, tx: 0, rx: 0, retries: 0, timeouts: 0, badSum: 0, dropped: 0, stray: 0, malformed: 0, rttN: 0, rttSum: 0, rttMax: 0, rttLast: 0 });
+
+  function noteRtt(st, ms) {
+    st.rttN++;
+    st.rttSum += ms;
+    st.rttLast = ms;
+    if (ms > st.rttMax) st.rttMax = ms;
+  }
+
+  /** 'good', 'fair', 'poor', or 'unknown' while there is too little traffic to say. */
+  function qualityOf(st) {
+    if (st.requests < 5) return 'unknown';
+    const lost = (st.retries + st.dropped) / st.requests;
+    return lost < 0.05 ? 'good' : lost < 0.2 ? 'fair' : 'poor';
+  }
+
+  function snapshotOf(st, extra) {
+    return {
+      requests: st.requests, tx: st.tx, rx: st.rx, retries: st.retries, timeouts: st.timeouts, badSum: st.badSum, dropped: st.dropped,
+      stray: st.stray, malformed: st.malformed,
+      rtt: st.rttN ? { avg: Math.round(st.rttSum / st.rttN), max: Math.round(st.rttMax), last: Math.round(st.rttLast), n: st.rttN } : null,
+      quality: qualityOf(st),
+      ...extra,
+    };
+  }
+
+  /** One line of text for a snapshot, for the compatibility report and the connection log. */
+  function describeStats(sn) {
+    if (!sn) return 'no link statistics yet';
+    const parts = [`link quality ${sn.quality}`, `${sn.requests} requests`, `${sn.rx} reports received`];
+    if (sn.rtt) parts.push(`answer in ${sn.rtt.avg} ms on average (slowest ${sn.rtt.max} ms)`);
+    parts.push(`${sn.retries} retries`, `${sn.timeouts} timeouts`);
+    if (sn.badSum) parts.push(`${sn.badSum} reports with a wrong checksum (${sn.dropped} thrown away)`);
+    if (sn.checkedCommands && sn.checkedCommands.length) parts.push(`checksum enforced for commands ${sn.checkedCommands.map((c) => '0x' + c.toString(16)).join(', ')}`);
+    if (sn.malformed) parts.push(`${sn.malformed} malformed reports ignored`);
+    return parts.join(', ');
+  }
+
+  // A command's replies are held to their checksum only after the link has shown that it fills it in: this many good replies of that
+  // command in a row-free-of-bad. A keyboard that never gets the sum right is never held to it, and a link that starts failing the
+  // check over and over lets the replies through again (fail open), so the check can only ever discard damaged data, never hide a
+  // keyboard.
+  const SUM_TRUST = 3;
+  const SUM_RUN_LIMIT = 6;
+
   class Transport extends Emitter {
     /**
      * @param io  object with send() and an onReport slot
@@ -81,7 +129,42 @@
       this._poked = false;
       this.lock = Promise.resolve();
       this.closed = false;
+      this.stats = newStats();
+      this._sums = new Map(); // command -> { good, bad, run, strict }
       io.onReport = (raw) => this._onReport(raw);
+    }
+
+    /** What the link has done so far: counts, answer times and the checksum state. See describeStats(). */
+    snapshot() {
+      return snapshotOf(this.stats, { kind: 'packets', checkedCommands: [...this._sums].filter(([, r]) => r.strict).map(([c]) => c) });
+    }
+
+    /**
+     * Decides whether a received report is used. A report whose checksum is wrong is damaged, but only a link that has proved it
+     * fills the checksum in is allowed to throw one away (see SUM_TRUST); everything else is counted and passed on as before.
+     */
+    _sumAccepts(r) {
+      const cmd = r[1] & 0x7f;
+      let rec = this._sums.get(cmd);
+      if (!rec) {
+        rec = { good: 0, bad: 0, run: 0, strict: false };
+        this._sums.set(cmd, rec);
+      }
+      if (P.sumOk(r)) {
+        rec.good++;
+        rec.run = 0;
+        if (!rec.strict && rec.bad === 0 && rec.good >= SUM_TRUST) rec.strict = true;
+        return true;
+      }
+      this.stats.badSum++;
+      rec.bad++;
+      if (!rec.strict) return true;
+      if (++rec.run > SUM_RUN_LIMIT) {
+        rec.strict = false; // it keeps failing: the keyboard is not filling this one in after all
+        return true;
+      }
+      this.stats.dropped++;
+      return false;
     }
 
     close() {
@@ -100,8 +183,13 @@
 
     _onReport(raw) {
       const r = P.normalizeInput(raw);
-      if (!r) return;
+      if (!r) {
+        this.stats.malformed++;
+        return;
+      }
       this._log('rx', r);
+      this.stats.rx++;
+      if (!this._sumAccepts(r)) return;
       if (r[1] === P.CMD.EVENT) {
         // Spontaneous notification from the keyboard (r[5] === 2 is the online/asleep event).
         this.emit('event', { kind: r[5], value: r[6], packet: r });
@@ -143,6 +231,7 @@
     async _send(p) {
       if (this._sendDead) throw new CommError('The keyboard stopped accepting requests.');
       this._log('tx', p);
+      this.stats.tx++;
       try {
         await withTimeout(this.io.send(p), this.sendTimeout, 'Windows did not accept a request to the keyboard.');
       } catch (err) {
@@ -152,6 +241,21 @@
       }
     }
 
+    /**
+     * One live frame over the 2.4G dongle (command 0x88, mode 1: per key). Held in RAM, never answered. The 5 ms pause between
+     * packets matters: sent back to back they are lost.
+     */
+    writeLive(payload, gap = 5) {
+      return this.exclusive(async () => {
+        const total = Math.ceil(payload.length / 14);
+        for (let i = 0; i < total; i++) {
+          const part = payload.subarray(i * 14, i * 14 + 14);
+          await this._send(P.buildPacket(P.CMD.REALTIME, total, i, 0x10 | part.length, part));
+          await new Promise((r) => setTimeout(r, gap));
+        }
+      });
+    }
+
     async _recv(cmd, timeout = this.timeout) {
       const end = Date.now() + timeout;
       this._poked = false;
@@ -159,7 +263,10 @@
         const i = this.queue.findIndex((r) => (r[1] & 0x7f) === cmd);
         if (i >= 0) return this.queue.splice(i, 1)[0];
         const left = end - Date.now();
-        if (left <= 0 || this.closed) return null;
+        if (left <= 0 || this.closed) {
+          if (left <= 0 && !this.closed) this.stats.timeouts++;
+          return null;
+        }
         await new Promise((res) => {
           const tm = setTimeout(() => {
             this.waiter = null;
@@ -183,17 +290,25 @@
       // other bytes means the block changed between the tries, so what was gathered is dropped and the read starts over from it.
       let parts = new Map();
       let total = 0;
+      this.stats.requests++;
       for (let attempt = 1; attempt <= tries; attempt++) {
+        if (attempt > 1) this.stats.retries++;
         // The queue is only cleared before the first request. A slow keyboard can answer attempt 1 while attempt 2 is
         // going out, and throwing that reply away made a link that was merely slow look dead.
+        const sentAt = Date.now();
         await this._send(P.buildPacket(cmd, 1, 0, sub << 4));
         let poked = false;
+        let first = true;
         for (;;) {
           const r = await this._recv(cmd, timeout);
           if (!r) {
             poked = this._poked;
             this._poked = false;
             break;
+          }
+          if (first) {
+            first = false;
+            noteRtt(this.stats, Date.now() - sentAt);
           }
           const f = P.parseFragment(r);
           if (f.error) break;
@@ -226,8 +341,11 @@
         const chunk = chunks[idx];
         const pkt = P.buildPacket(cmd, total, idx, (sub << 4) | chunk.length, chunk);
         let ok = false;
+        this.stats.requests++;
         for (let attempt = 1; attempt <= tries && !ok; attempt++) {
+          if (attempt > 1) this.stats.retries++;
           this.queue = []; // acknowledgements left over from the previous fragment must not count for this one
+          const sentAt = Date.now();
           await this._send(pkt);
           // Some links (the USB-C cable has been seen doing it) answer every packet twice. Skip an
           // acknowledgement for another fragment instead of treating it as a failed write and resending.
@@ -235,8 +353,10 @@
           let r;
           do {
             r = await this._recv(cmd, Math.max(0, end - Date.now()));
+            if (r && !(r[2] & 0x80) && r[3] !== idx) this.stats.stray++;
           } while (r && !(r[2] & 0x80) && r[3] !== idx);
           ok = !!r && !(r[2] & 0x80) && r[3] === idx;
+          if (ok) noteRtt(this.stats, Date.now() - sentAt);
           if (!ok && attempt < tries) await sleep(100);
         }
         if (!ok) throw new CommError(`write of fragment ${idx + 1}/${total} was not acknowledged`);
@@ -292,7 +412,12 @@
       this.optionalBlocks = true; // the palette and per-key blocks may not be readable; the lighting block is what matters
       this.closed = false;
       this._sendDead = false;
+      this.stats = newStats();
       this.lock = Promise.resolve();
+    }
+
+    snapshot() {
+      return snapshotOf(this.stats, { kind: 'feature', checkedCommands: [] });
     }
 
     close() {
@@ -312,6 +437,11 @@
       return run;
     }
 
+    /** One live frame (command 0x08): R G B per LED, held in RAM only. The keyboard goes back to its own effect when frames stop. */
+    writeDirect(rgb) {
+      return this.exclusive(() => this._send(P.buildFeature(0x08, 0x17a, rgb)));
+    }
+
     _log(dir, p) {
       if (this.logFn) this.logFn(dir, p.subarray ? p.subarray(0, LOG_BYTES) : p);
     }
@@ -319,6 +449,7 @@
     async _send(p) {
       if (this._sendDead) throw new CommError('The keyboard stopped accepting requests.');
       this._log('tx', p);
+      this.stats.tx++;
       try {
         await withTimeout(this.io.sendFeature(p), this.sendTimeout, 'Windows did not accept a request to the keyboard.');
       } catch (err) {
@@ -332,6 +463,7 @@
         const raw = await withTimeout(this.io.getFeature(), this.sendTimeout, 'Windows did not return an answer from the keyboard.');
         const b = raw instanceof Uint8Array ? raw : new Uint8Array(raw.buffer ? raw.buffer : raw, raw.byteOffset || 0, raw.byteLength);
         this._log('rx', b);
+        this.stats.rx++;
         return b;
       } catch (err) {
         if (err instanceof CommError) this._sendDead = true;
@@ -365,7 +497,10 @@
       if (!name) throw new CommError(`command 0x${cmd.toString(16)} is not available over the USB-C cable`);
       const w = P.WIRE[name];
       let why = '';
+      this.stats.requests++;
       for (let attempt = 1; attempt <= tries && !this.closed; attempt++) {
+        if (attempt > 1) this.stats.retries++;
+        const sentAt = Date.now();
         await this._send(P.buildFeature(w.read, w.size, null, name === 'matrix' ? sub : 0));
         if (name === 'matrix') await sleep(20); // the vendor driver waits this long before it asks for a layer's answer
         const end = Date.now() + timeout;
@@ -382,8 +517,12 @@
             continue;
           }
           const got = this._usable(name, P.parseFeature(raw, w.read));
-          if (got) return got;
+          if (got) {
+            noteRtt(this.stats, Date.now() - sentAt);
+            return got;
+          }
         }
+        this.stats.timeouts++;
         if (attempt < tries) await sleep(60);
       }
       throw new CommError(`no answer to command 0x${cmd.toString(16)}${why ? ` (${why})` : ''}`);
@@ -414,5 +553,5 @@
     }
   }
 
-  return { Emitter, Transport, FeatureTransport, CommError, sleep, hex, withTimeout };
+  return { Emitter, Transport, FeatureTransport, CommError, sleep, hex, withTimeout, describeStats, qualityOf };
 });

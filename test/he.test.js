@@ -353,8 +353,8 @@ test('the F75 HE has its own USB ids and family, and main.js lets the app open t
   assert.equal(dongle.link, 'dongle');
   assert.ok(wired.supported && dongle.supported);
   const main = read('main.js');
-  assert.match(main, /\[0x38a6, 0x2729\]/);
-  assert.match(main, /\[0x0c45, 0xfefe\]/);
+  // main.js has no list of ids of its own any more: it asks the same table (protocol.js DEVICES) that the two asserts above read
+  assert.match(main, /Protocol\.deviceFor\(d\.vendorId, d\.productId\)/);
 });
 
 test('webhid lists an F75 HE as its own family, names the shared receiver by its product name, and never offers it the F75 protocol', async () => {

@@ -93,7 +93,7 @@ function pageSetup(cfg, fakes) {
   const upd = {};
   window.__upd = upd;
   window.__setMaximized = (m) => winCbs.forEach((cb) => cb({ maximized: !!m }));
-  const keep = { closeToTray: true, openAtLogin: false, startMinimized: false, autoUpdate: true };
+  const keep = { closeToTray: true, openAtLogin: false, startMinimized: false, autoUpdate: true, betaUpdates: false };
   const none = () => {};
   window.aulaHost = {
     getSettings: async () => ({ ...keep }),

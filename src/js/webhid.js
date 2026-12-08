@@ -136,10 +136,24 @@
     // A device that is only recognised by its name has to show it takes our report before it is ever sent one.
     const declared = known ? null : declaresReport(d);
     // The F75 Max's ids are shared with other AULA models, and so are the F75 HE's receiver ids: the product name decides.
-    const model = known && known.family === 'max' ? P.maxModel(d.productName) : known && known.family === 'he' && known.link === 'dongle' ? P.heModel(d.productName) : null;
+    // A device the person added by hand is taken at their word: no name check, they chose the ids.
+    const model = known && known.custom ? null : known && known.family === 'max' ? P.maxModel(d.productName) : known && known.family === 'he' && known.link === 'dongle' ? P.heModel(d.productName) : null;
     const other = model === 'other';
     // An F75 HE that has ids this app does not know (a newer hardware revision): never offered the F75 protocol.
     const heUnknownIds = !known && P.heModel(d.productName) === 'he';
+    const collections = (d.collections || []).map((c) => ({
+      usagePage: '0x' + c.usagePage.toString(16).padStart(4, '0'),
+      usage: '0x' + c.usage.toString(16).padStart(2, '0'),
+      reports: reportSizes(c),
+      page: c.usagePage, // the same usage page as a number, and the report sizes as numbers: for code that has to compare them (Max.screenReach)
+      usageNum: c.usage,
+      io: reportList(c),
+    }));
+    // What the descriptor alone says the device is, for devices the app does not know (nothing is sent to find out).
+    const looks = known ? null : P.classify(collections.map((c) => ({ page: c.page, usage: c.usageNum, io: c.io })));
+    const lookText = looks ? ` Its descriptor says ${looks.text}.` : '';
+    // A line the person can paste into custom-devices.json to try an F75-protocol device the app does not know (only offered for that family).
+    const suggest = !known && looks && looks.family === 'f75' ? { vid: '0x' + hex4(d.vendorId), pid: '0x' + hex4(d.productId), link: looks.link, label: d.productName || 'My keyboard' } : null;
     return {
       vid: d.vendorId,
       pid: d.productId,
@@ -152,16 +166,13 @@
       confirm: model === 'unknown', // on shared ids with a name that does not say which model: ask before writing
       feature: declaresFeature(d, P.FEATURE_ID),
       supported: known ? known.supported && !other : !heUnknownIds && declared !== false,
-      why: other ? 'another AULA model that shares these USB ids and speaks a different protocol' : heUnknownIds ? 'an AULA F75 HE with USB ids this app does not know yet: Settings, Connection help, Save compatibility report records them' : !known && declared === false ? 'its descriptor has no 0x13 output report, so it speaks a different protocol' : '',
+      why: (other ? 'another AULA model that shares these USB ids and speaks a different protocol' : heUnknownIds ? 'an AULA F75 HE with USB ids this app does not know yet: Settings, Connection help, Save compatibility report records them' : !known && declared === false ? 'its descriptor has no 0x13 output report, so it speaks a different protocol' : '') + (lookText && !known ? lookText : ''),
+      custom: !!(known && known.custom),
+      looksLike: looks,
+      suggest,
       vendor: isVendor(d),
       opened: !!d.opened,
-      collections: (d.collections || []).map((c) => ({
-        usagePage: '0x' + c.usagePage.toString(16).padStart(4, '0'),
-        usage: '0x' + c.usage.toString(16).padStart(2, '0'),
-        reports: reportSizes(c),
-        page: c.usagePage, // the same usage page as a number, and the report sizes as numbers: for code that has to compare them (Max.screenReach)
-        io: reportList(c),
-      })),
+      collections,
     };
   }
 

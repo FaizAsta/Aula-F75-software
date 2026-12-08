@@ -2,7 +2,8 @@
 //
 // In the desktop app main.js can draw the window's background as blurred acrylic. This file only decides whether the page
 // lets it show through: yes while the "Frosted window" switch (Settings > Theme) is on and no background picture is chosen,
-// no otherwise. It puts class "frost" on <html>
+// no otherwise. Classic and Liquid glass each have their own switch setting: prefs.frost (on unless turned off) for Classic,
+// prefs.glassFrost (off unless turned on, because it is a look of its own) for Liquid glass. It puts class "frost" on <html>
 // (the CSS in app.css does the rest) and tells the desktop app to switch the acrylic on or off with it, so the
 // window's own material follows. app.js calls AulaFrost.set() whenever the background changes. Where frosting is not available (older Windows,
 // another system, a browser tab) nothing happens and the page stays solid.
@@ -19,6 +20,8 @@
     if (!supported) return;
     want = !!want;
     root.classList.toggle('frost', want);
+    // Liquid glass paints its surfaces differently while the window is frosted (js/glass.js), so it is told every time.
+    if (window.AulaGlass && typeof window.AulaGlass.syncFrost === 'function') window.AulaGlass.syncFrost();
     if (want === on) return;
     on = want;
     try {
@@ -38,18 +41,15 @@
   } catch (_) {
     saved = {};
   }
-  let allowed = true;
+  let prefs = {};
   try {
-    allowed = JSON.parse(saved[PREF_KEY] || '{}').frost !== false;
+    prefs = JSON.parse(saved[PREF_KEY] || '{}') || {};
   } catch (_) {
-    allowed = true;
+    prefs = {};
   }
-  let glass = false; // the Liquid glass style (glass.js) paints its own backdrop, so no frosting
-  try {
-    glass = JSON.parse(saved[PREF_KEY] || '{}').style === 'glass';
-  } catch (_) {
-    glass = false;
-  }
-  on = allowed && !glass && !PICTURE_KEYS.some((k) => !!saved[k]);
+  // Classic: on unless the person turned it off. Liquid glass (glass.js): off unless the person turned it on, and then the glass
+  // is the light kind that lets the desktop show through (glass.js, css/glass-frost.css).
+  const allowed = prefs.style === 'glass' ? prefs.glassFrost === true : prefs.frost !== false;
+  on = allowed && !PICTURE_KEYS.some((k) => !!saved[k]);
   root.classList.toggle('frost', on);
 })();

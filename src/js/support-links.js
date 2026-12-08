@@ -24,13 +24,6 @@
     { id: 'email', label: 'Email', hint: 'Write to the author', url: '' }, // e.g. 'mailto:name@example.com'
   ];
 
-  // Links that are NOT in the Support menu but that a dialog can open by id, the same safe way (the repository-rename notice in the header).
-  // 'repo-current' is where the repository is today; 'repo-new' is where it moves to (it works once the rename is done).
-  const EXTRA = [
-    { id: 'repo-current', label: 'Aula-F75-software', url: 'https://github.com/FaizAsta/Aula-F75-software' },
-    { id: 'repo-new', label: 'Aula-Control', url: 'https://github.com/FaizAsta/Aula-Control' },
-  ];
-
   const SAFE = /^(https:\/\/[^\s]+|mailto:[^\s]+)$/i;
 
   /** The entries that can really be opened: a known shape, an https: or mailto: address, and no id twice. */
@@ -48,7 +41,7 @@
   }
 
   const list = () => usable(LINKS);
-  const find = (id) => usable(LINKS.concat(EXTRA)).find((l) => l.id === id) || null;
+  const find = (id) => usable(LINKS).find((l) => l.id === id) || null;
 
   return { list, find, usable };
 });

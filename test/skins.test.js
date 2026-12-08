@@ -107,6 +107,7 @@ test('cssVars gives the HTML board (the F75 Max screen) the same colours the can
 
 function recorder() {
   const colours = [];
+  const strokes = [];
   const state = {};
   const ctx = new Proxy(state, {
     get(t, k) {
@@ -118,10 +119,11 @@ function recorder() {
     set(t, k, v) {
       t[k] = v;
       if (k === 'fillStyle' && typeof v === 'string') colours.push(v);
+      if (k === 'strokeStyle' && typeof v === 'string') strokes.push(v);
       return true;
     },
   });
-  return { ctx, colours };
+  return { ctx, colours, strokes };
 }
 
 function viewFor(ctx, opts = {}) {
@@ -187,45 +189,41 @@ test('every drawing state works on every model: lit, dark, per-key (flat), key a
   }
 });
 
-test('F75 Max: lighting shows under and round the keys, and never changes the colour of a cap or its print (as on the F75)', () => {
+test('F75 Max: the keyboard picture is lit exactly as the F75\'s is (same places, same strengths)', () => {
   // The Max's key table is registered by its screen (max-ui.js) the same way: under the F75's labels, with the Max skin.
   const MX = require('../src/js/max.js');
   const grid = MX.GRID || { w: 16, h: 6 };
   L.define('f75max', { name: 'F75 Max', skin: 'max', width: grid.w, height: grid.h, knob: true, keys: MX.keyLayout().map((k) => ({ n: k.legend, led: k.led, x: k.x, y: k.y, w: k.w })) });
-  L.use('f75max');
-  assert.equal(L.skin, 'max', 'the picture of the Max is drawn with the Max skin');
-  const skin = S.get('max');
-  assert.equal(skin.cap.keepFace, true, 'the Max skin keeps its caps their own colour');
-  assert.equal(skin.cap.lit, 0);
+  assert.equal(S.SKINS.max.cap.keepFace, true, 'the Max skin keeps its caps their own colour');
+  assert.equal(S.SKINS.max.cap.lit, 0);
+  assert.equal(S.SKINS.max.cap.skirtLight, undefined, 'no separate light drawing for the Max');
+  assert.equal(S.SKINS.max.cap.glow, undefined);
   const RED = { ...lit, palette: [[255, 0, 0], ...PAL.slice(1)], colorIndex: 0 };
-  // Every colour the lit board is drawn with: the light must still be there (plate, slot walls, under the front of each cap)...
-  const { ctx, colours } = recorder();
-  const view = viewFor(ctx);
-  view.setState(RED);
-  view.draw();
-  assert.ok(colours.some((c) => /^rgba\(255,0,0,/.test(c)), 'the red light is drawn under / round the keys');
-  // ...but none of it is laid over a cap as a tint or a wash (those are the faint fills, under 8% of the light's colour),
-  // while on the F75 a small one still is (control).
-  const faint = (id, state) => {
+  // Every strength the red light is drawn at: fills and gradients (plate, face, under the cap) and strokes (the slot walls).
+  const strengths = (id) => {
     L.use(id);
     assert.equal(L.skin, id === 'f75max' ? 'max' : id);
     const r = recorder();
     const v = viewFor(r.ctx);
-    v.setState(state);
+    v.setState(RED);
+    r.colours.length = 0;
+    r.strokes.length = 0;
     v.draw();
-    return r.colours.filter((c) => {
-      const m = /^rgba\(255,0,0,([0-9.]+)\)$/.exec(c);
-      return m && +m[1] > 0 && +m[1] < 0.08;
-    });
+    const red = (list) => [...new Set(list.filter((c) => /^rgba\(255,0,0,/.test(c)))].sort();
+    return { fills: red(r.colours), strokes: red(r.strokes) };
   };
-  assert.deepEqual(faint('f75max', RED), [], 'no tint or wash of the light colour on the Max caps');
-  assert.ok(faint('f75', RED).length > 0, 'control: the F75 caps still take a small tint');
-  // The F75 is untouched: its caps keep their small tint.
-  assert.equal(S.SKINS.f75.cap.keepFace, undefined);
-  assert.ok(S.SKINS.f75.cap.lit > 0);
+  const f75 = strengths('f75');
+  const max = strengths('f75max');
+  // the F75 also lays a very faint tint (under 8%) on its navy caps; on the Max's grey caps that would change their colour, so it has none
+  const alpha = (c) => +c.slice(c.lastIndexOf(',') + 1, -1);
+  const tint = (c) => alpha(c) > 0 && alpha(c) < 0.08;
+  assert.ok(f75.strokes.length > 0 && f75.fills.some(tint), 'control: the F75 draws its light and its faint cap tint');
+  assert.deepEqual(max.strokes, f75.strokes, 'the same light in the gaps round the keys');
+  assert.deepEqual(max.fills, f75.fills.filter((c) => !tint(c)), 'the same light on the plate and under the caps, nothing on the cap tops');
+  L.use('f75');
 });
 
-test('F75 HE: lighting shows under and round the keys, never on top of a cap, and at a strength close to the F75 (not the Max\'s full glow)', () => {
+test('F75 HE: lighting shows under and round the keys, never on top of a cap, and at a strength close to the F75 (below full glow)', () => {
   const HE = require('../src/js/he.js');
   const grid = HE.GRID || { w: 16, h: 6 };
   L.define('f75he-test', { name: 'F75 HE', skin: 'f75he', width: grid.w, height: grid.h, knob: true, keys: HE.keyLayout().map((k) => ({ n: k.legend, led: k.led, x: k.x, y: k.y, w: k.w })) });
@@ -234,8 +232,8 @@ test('F75 HE: lighting shows under and round the keys, never on top of a cap, an
   const skin = S.get('f75he');
   assert.equal(skin.cap.keepFace, true, 'the HE skin keeps its caps their own colour');
   assert.equal(skin.cap.lit, 0);
-  assert.ok(skin.cap.glow > 0 && skin.cap.glow < 1, 'the HE light is drawn weaker than the Max\'s full glow');
-  assert.equal(S.get('max').cap.glow, undefined, 'the Max keeps its full glow');
+  assert.equal(skin.cap.skirtLight, true);
+  assert.ok(skin.cap.glow > 0 && skin.cap.glow < 1, 'the HE light is drawn below full glow');
   const RED = { ...lit, palette: [[255, 0, 0], ...PAL.slice(1)], colorIndex: 0 };
   const { ctx, colours } = recorder();
   const view = viewFor(ctx);

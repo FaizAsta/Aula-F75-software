@@ -121,7 +121,8 @@
       case: { top: '#232428', bottom: '#0e0f11', edge: 'rgba(255,255,255,0.12)', shine: 'rgba(255,255,255,0.04)' },
       plate: { fill: '#0a0a0c', edge: 'rgba(255,255,255,0.08)' },
       slot: '#040405',
-      // `keepFace`: the lighting never changes the colour of a cap (face, print): the light shows only under and round the keys, as on the F75
+      // `keepFace`: the lighting never changes the colour of a cap (face, print). The light under and round the keys is the F75's own
+      // (same places and strengths, preview.js): no `skirtLight` here.
       cap: { face: ['#9b9b9e', '#767679'], body: ['#78787b', '#4d4d50'], legend: '#1b1c1f', lit: 0, keepFace: true },
       accents: {
         // every cap is graded: its row decides its shade (g1 the top row ... g6 the bottom row); the print is dark on the light caps and light on the dark ones
@@ -156,8 +157,8 @@
       screen: { x: 13.5, y: 0.02, w: 1.0, h: 0.96, ui: { date: '12/02', battery: 91, time: '16:26:21', mode: 'WIN', link: 'BT' } },
       // The case-coloured panel the screen and the knob stand in (the plate does not run under them): from x to the right edge, down to y.
       island: { x: 13.08, y: 1.0 },
-      // the caps nearly touch and the dark plate shows only as a thin line round the key block (render.py: capGap, wellPad, wellR)
-      capGap: 0.022, wellPad: 0.05, wellR: 0.12,
+      // the caps have the F75's own shape, angle and spacing (render.py: the default cap gap, nothing set here); the dark plate shows only as a thin line round the key block (render.py: wellPad, wellR)
+      wellPad: 0.05, wellR: 0.12,
       // and the gap in the bottom row, between Fn and the arrow keys: case material down to the bottom rim, a thin dark line each side
       panels: [{ x: 12.54, y: 5.03, w: 0.42, h: 1.0, r: 0.05, toRim: true }],
       indicators: [{ kind: 'dot', x: -0.26, key: 'Caps' }],
@@ -177,8 +178,9 @@
       plate: { fill: '#0a0a0c', edge: 'rgba(255,255,255,0.08)' },
       slot: '#040405',
       // `keepFace`: the lighting never changes the colour of a cap (face, print): the light shows only under and round the keys, as on the F75.
-      // `glow`: how strong that light is drawn (1 = the F75 Max); 0.45 makes the white caps' light about as easy to see as the F75's, not brighter.
-      cap: { face: ['#ffffff', '#f1f1f3'], body: ['#d6d7da', '#a4a6ab'], legend: '#16171a', lit: 0, keepFace: true, glow: 0.45 },
+      // `skirtLight`: white caps hide most of the light, so it is also drawn on the cap walls and wider in the gaps.
+      // `glow`: how strong that is drawn (1 = full); 0.45 makes it about as easy to see as the F75's, not brighter.
+      cap: { face: ['#ffffff', '#f1f1f3'], body: ['#d6d7da', '#a4a6ab'], legend: '#16171a', lit: 0, keepFace: true, skirtLight: true, glow: 0.45 },
       accents: {
         // an accent cap is coloured all over; its print is white
         grey: {

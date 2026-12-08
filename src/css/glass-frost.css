@@ -1,0 +1,36 @@
+/* ==========================================================================
+   Liquid glass over a frosted window (Settings > Theme > Frosted window, with Liquid glass on). Loaded after glass-ios27.css.
+
+   Windows draws the blurred desktop behind the whole window (main.js, acrylic) and js/frost.js puts .frost on <html>: the page
+   stops painting a solid background (app.css), so the desktop shows between and behind the boxes, like a glass pane over a room.
+   Every rule here starts with html.glass.frost, so Classic, and Liquid glass on its own background, are untouched.
+
+   The glass is the LIGHT kind while the window is frosted (js/glass.js, syncFrost): one plain blur, the tint and the lit edge of
+   glass-normal.css. The desktop blur is Windows' own, outside the page, so the filters and the graphics card would have only a
+   flat tint to bend, and the graphics card paints an opaque backdrop that would hide the desktop.
+
+   What this file adds is only the tint. On the frosted window the page's own colour is a dark veil (app.css, --frost-tint), and
+   the boxes would sit on it as darker patches. The reference look is the other way round: the pane is the frosted glass and the
+   cards on it are a little lighter, each with its bright edge. So in the dark theme the big boxes and the cards get a faint white
+   veil and a soft sheen instead of the dark tint. The light theme already tints its boxes white (glass.css) and stays as it is.
+   ========================================================================== */
+
+/* the big boxes (the panel's glass is its ::after layer, behind the controls); not the apply bar, which keeps its stronger tint */
+html.glass.frost:not([data-theme="light"]) .ag-panel:not(.applybar)::after {
+  background:
+    linear-gradient(135deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0) 36%, rgb(255 255 255 / 0) 70%, rgb(255 255 255 / 0.05)), /* the sheen across the pane */
+    rgb(255 255 255 / 0.055);
+}
+/* until js/glass.js has measured a box it wears the same veil on itself */
+html.glass.frost:not([data-theme="light"]) :is(.group, .help-body, .mx-exp, .eff-top):not(.ag-panel) {
+  background: rgb(255 255 255 / 0.07);
+}
+
+/* the cards on the boxes: effect tiles, device tiles and the two cards of the UI question */
+html.glass.frost:not([data-theme="light"]) .effect.ag { background: rgb(255 255 255 / 0.07); }
+html.glass.frost:not([data-theme="light"]) .effect.ag:hover:not(:disabled),
+html.glass.frost:not([data-theme="light"]) .effect.ag[aria-checked="true"],
+html.glass.frost:not([data-theme="light"]) .effect.ag[aria-checked="true"]:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); }
+html.glass.frost:not([data-theme="light"]) :is(.hm-dev, .sp-card, .lp-card).ag,
+html.glass.frost:not([data-theme="light"]) :is(.lp-card, .sp-card).ag[aria-checked="true"],
+html.glass.frost:not([data-theme="light"]) :is(.lp-card, .sp-card).ag[aria-checked="true"]:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); }

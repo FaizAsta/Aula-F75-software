@@ -107,6 +107,7 @@ uniform vec2 uImg;       // the picture's size in its own pixels
 uniform vec4 uRect;      // the surface: x, y, width, height (CSS px)
 uniform float uRadius;
 uniform float uBezel;    // how deep the bend reaches
+uniform float uCurve;    // the shape of the edge: the bend is (1 - t)^uCurve of the pull at depth t (2: circle, the look the glass always had; 4: squircle)
 uniform float uAmount;   // how far the rim pulls (px)
 uniform float uCa;       // the colour fringe, as a share of the pull
 uniform float uBent;     // 1 when the surface bends the picture, 0 when it is only frosted
@@ -139,6 +140,10 @@ const float SPEC_W = 1.15;   // CSS px: how deep the glint reaches
 const float CA_SCALE = 1.3;  // the five-colour fringe is spread to the same width as the old two-colour one
 const vec3 CW[5] = vec3[5](vec3(0.55, 0.05, 0.0), vec3(0.35, 0.25, 0.0), vec3(0.10, 0.40, 0.10), vec3(0.0, 0.25, 0.35), vec3(0.0, 0.05, 0.55)); // red, green, blue weight of each shift; every colour sums to 1
 const float CK[5] = float[5](1.0, 0.5, 0.0, -0.5, -1.0);
+// The share of the rim's pull that is left at u = 1 - t (1 on the rim, 0 where the bend ends), and how fast it falls. js/glass.js (bend) does the same sum.
+// A power of 2 is the plain square, so the default shape is worked out exactly as it always was.
+float fall(float u) { return uCurve == 2.0 ? u * u : pow(u, uCurve); }
+float dfall(float u) { return uCurve == 2.0 ? 2.0 * u : uCurve * pow(u, uCurve - 1.0); }
 float gCubic; // uCubic, but only on the rim: deep inside, where the blurred picture is smooth and flat, a plain bilinear read looks the same and costs a quarter
 
 float hash(vec2 p) {
@@ -226,12 +231,12 @@ vec3 shade(vec2 p, float depth, vec2 n) {
   float dpt = max(depth, 0.0);
   float t = dpt / uBezel;
   if (uBent > 0.5) {
-    float mag = t < 1.0 ? (1.0 - t) * (1.0 - t) : 0.0;  // strongest on the rim, eases to nothing
+    float mag = t < 1.0 ? fall(1.0 - t) : 0.0;           // strongest on the rim, eases to nothing
     vec2 d = -uAmount * mag * n;                         // look from further in: the rim bends the picture inwards
     // The rim is where the glass looks sharpest: the frost fades out towards the edge (to the picture's own detail), and the picture is read from
     // its real pixels at the mip level that matches how much the lens squeezes it, not from a screen-sized copy that has already lost them.
     float sw = uSharp * (1.0 - smoothstep(0.4, 1.0, t));
-    float g = abs(1.0 - 2.0 * uAmount * (1.0 - min(t, 1.0)) / uBezel); // how far the lens stretches the picture here (1: not at all)
+    float g = abs(1.0 - uAmount * dfall(1.0 - min(t, 1.0)) / uBezel); // how far the lens stretches the picture here (1: not at all)
     float lod = rawLod(max(g, 1.0));
     if (uCa <= 0.0) {
       o = backdrop(p + d, sw, lod);
@@ -258,7 +263,7 @@ vec3 shade(vec2 p, float depth, vec2 n) {
   }
   // the bevel: the rim is a lens, so its face tilts outwards; the side that faces the light is lit, the far side shaded
   if (uBent > 0.5 && t < 1.0) {
-    float slope = 2.0 * uAmount * (1.0 - t) / uBezel;
+    float slope = uAmount * dfall(1.0 - t) / uBezel;
     o *= 1.0 + uBevel * (slope / (1.0 + slope)) * dl * (1.0 - t);
   }
   // the glint: a thin bright thread on the very edge, strongest where the edge faces the light, with a fainter one on the far side
@@ -887,6 +892,7 @@ void main() {
         gl.uniform4f(U('uRect'), p.x, p.y, p.w, p.h);
         gl.uniform1f(U('uRadius'), d.r * k);
         gl.uniform1f(U('uBezel'), Math.max(1, d.bezel * k));
+        gl.uniform1f(U('uCurve'), d.curve || 2);
         gl.uniform1f(U('uAmount'), d.amount);
         gl.uniform1f(U('uCa'), d.ca);
         gl.uniform1f(U('uBent'), d.amount > 0 ? 1 : 0);

@@ -46,7 +46,7 @@
     { id: 'vinyl', label: 'Vinyl disc' },
   ];
   const gapFor = (style) => (style === 'vinyl' ? VINYL_MIN_GAP_MS : MIN_GAP_MS);
-  const GIF_MAX_BYTES = 25 * 1024 * 1024; // a bigger file is refused rather than read
+  const GIF_MAX_BYTES = 100 * 1024 * 1024; // a bigger file is refused rather than read (frames are decoded one at a time, so a big file does not mean a big memory use)
   const GIF_FITS = [
     { id: 'fill', label: 'Fill' },
     { id: 'fit', label: 'Fit' },

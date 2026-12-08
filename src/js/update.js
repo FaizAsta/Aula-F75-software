@@ -148,6 +148,7 @@
   api.info().then((i) => {
     if (!i.enabled) return; // no GitHub repository is set in package.json: the rows stay hidden
     $('#updAutoRow').hidden = false;
+    $('#updBetaRow').hidden = false;
     $('#updRow').hidden = false;
     $('#updStatus').textContent = `You have version ${i.current}.`;
     const btn = $('#updCheck');

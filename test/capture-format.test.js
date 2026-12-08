@@ -21,7 +21,7 @@ test('a report is one line: the clock, the time since the start, the direction, 
   const f = fmt();
   f.line(dev());
   const out = f.line(rec('tx', '04 01 00 00', { t: T0 + 48048 }));
-  assert.match(out, /^17:32:58\.048 \+   48048 ms  TX +app#1\/dongle +id 0x13 +4 B  04 01 00 00\n$/);
+  assert.match(out, /^17:32:58\.048 \+   48048 ms  TX +app#1\/dongle +id 0x13 +4 B  04 01 00 00(?:  ; [^\n]+)?\n$/); // a report the code book knows ends with "; what it does"
 });
 
 test('the link comes from the keyboard ids: the dongle, the cable, and "?" for something it does not know', () => {

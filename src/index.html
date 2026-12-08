@@ -24,9 +24,11 @@
   <link rel="stylesheet" href="css/glass-gpu.css">
   <link rel="stylesheet" href="css/glass-motion.css">
   <link rel="stylesheet" href="css/glass-ios27.css">
+  <link rel="stylesheet" href="css/glass-frost.css">
   <link rel="stylesheet" href="css/classic-motion.css">
   <link rel="stylesheet" href="css/switch.css">
   <link rel="stylesheet" href="css/custom-fx.css">
+  <link rel="stylesheet" href="css/music-fx.css">
   <link rel="stylesheet" href="css/glide.css">
   <link rel="stylesheet" href="css/i18n.css">
   <link rel="icon" href="../assets/icon.png">
@@ -51,10 +53,6 @@
         <img src="../assets/icon.png" alt="" width="22" height="22">
         <span>Aula Control</span>
       </div>
-      <button class="pill-btn warn-btn" id="repoWarnBtn" type="button" aria-haspopup="dialog" aria-controls="repoWarn" title="Important notice about updates">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2 2.8 19.6h18.4L12 4.2z"/><path d="M12 10v4.4M12 17.2v.1"/></svg>
-        <span>Notice</span>
-      </button>
     </div>
 
     <nav class="tabs" role="tablist" aria-label="Sections">
@@ -207,10 +205,11 @@
 
             <div class="field pk-col pk-col-colour">
               <div class="field-head"><h3>Colour</h3><span class="val pk-editing" id="pkEditing"></span></div>
-              <div class="seg seg-3" id="segPaint" style="--n:3" role="radiogroup" aria-label="Paint with">
+              <div class="seg seg-4" id="segPaint" style="--n:4" role="radiogroup" aria-label="Paint with">
                 <button class="seg-btn" role="radio" data-paint="solid" type="button">Solid</button>
                 <button class="seg-btn" role="radio" data-paint="gradient" type="button">Gradient</button>
                 <button class="seg-btn" role="radio" data-paint="rainbow" type="button">Rainbow</button>
+                <button class="seg-btn" role="radio" data-paint="image" type="button">Image</button>
               </div>
               <!-- Start and End with the run between them (Gradient), the rainbow strip (Rainbow), or nothing here (Solid). -->
               <div class="pk-stops" id="pkStops">
@@ -230,6 +229,8 @@
                 <button class="btn ghost pk-swap" id="pkSwap" type="button" title="Swap the start and end colours"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg>Swap</button>
               </div>
               <div class="swatches small" id="pkSwatches" aria-label="Quick colours"></div>
+              <!-- Image: Choose picture, Fit frame, Remove and Saturation (image-paint-ui.js fills it; shown only while Image is the paint). -->
+              <div class="pk-img-slot" id="pkImgCtl"></div>
             </div>
 
             <div class="field pk-col pk-col-do">
@@ -247,6 +248,8 @@
                   <div class="pk-presets" id="pkPresets" role="group" aria-label="Gradient presets"></div>
                 </div>
               </div>
+              <!-- Image: the picture with the keyboard-shaped frame on it. Takes the place of Direction and Presets while Image is the paint. -->
+              <div class="pk-image" id="pkImage"></div>
               <div class="pk-act">
                 <button class="btn" id="pkPaintSel" type="button">Paint selected</button>
                 <button class="btn" id="pkAll" type="button">Fill all keys</button>
@@ -486,6 +489,10 @@
                 <div class="srow-text"><b>Check for updates automatically</b><p class="hint">Looks on GitHub for a newer version when the app starts, then every few hours.</p></div>
                 <div class="srow-ctl"><button class="switch" id="swUpdate" role="switch" aria-checked="true" aria-label="Check for updates automatically" type="button"><i></i></button></div>
               </div>
+              <div class="srow" id="updBetaRow" hidden>
+                <div class="srow-text"><b>Get beta updates</b><p class="hint">Also offers test versions (betas) before they are final. They may have bugs. Off by default.</p></div>
+                <div class="srow-ctl"><button class="switch" id="swBeta" role="switch" aria-checked="false" aria-label="Get beta updates" type="button"><i></i></button></div>
+              </div>
               <div class="srow" id="updRow" hidden>
                 <div class="srow-text"><b>Software update</b><p class="hint" id="updStatus"></p></div>
                 <div class="srow-ctl"><button class="btn small" id="updCheck" type="button">Check for updates</button></div>
@@ -525,7 +532,7 @@
                   <div class="srow-text"><b>Blur</b><p class="hint">Frosted blur behind the tabs, cards, tiles and pop-ups. Turn it off for a flatter look that is lighter on the computer.</p></div>
                   <div class="srow-ctl"><button class="switch" id="swBlur" role="switch" aria-checked="true" aria-label="Blur" type="button"><i></i></button></div>
                 </div>
-                <!-- Only shown where Windows can frost the window (Windows 11 22H2 and later); see js/frost.js. -->
+                <!-- Both styles (each keeps its own setting: on by default in Classic, off by default with Liquid glass), and only where Windows can frost the window (Windows 11 22H2 and later); see js/frost.js and css/glass-frost.css. -->
                 <div class="srow" id="frostRow" hidden>
                   <div class="srow-text"><b>Frosted window</b><p class="hint" id="frostHint">Lets the desktop show through the window, blurred. Only with the default background.</p></div>
                   <div class="srow-ctl"><button class="switch" id="swFrost" role="switch" aria-checked="true" aria-label="Frosted window" type="button"><i></i></button></div>
@@ -572,6 +579,15 @@
                     <div class="bg-opacity">
                       <input class="range" id="gBezel" data-glass="bezel" type="range" min="4" max="28" step="1" value="4" aria-label="Edge width">
                       <output id="gBezelVal" for="gBezel"></output>
+                    </div>
+                  </div>
+                </div>
+                <div class="srow">
+                  <div class="srow-text"><b>Edge shape</b><p class="hint">How the bend falls off from the rim. Circle is soft and round. Squircle keeps the middle flat and packs the bend tight against the edge.</p></div>
+                  <div class="srow-ctl">
+                    <div class="seg seg-2 seg-edge" id="segGlassShape" style="--n:2" role="radiogroup" aria-label="Edge shape">
+                      <button class="seg-btn" role="radio" data-glass-shape="circle" type="button">Circle</button>
+                      <button class="seg-btn" role="radio" data-glass-shape="squircle" type="button">Squircle</button>
                     </div>
                   </div>
                 </div>
@@ -639,6 +655,10 @@
                 <div class="srow">
                   <div class="srow-text"><b>Connection log</b><p class="hint">What the app saw while looking for the keyboard: which interface answered and what each one said.</p></div>
                   <div class="srow-ctl"><button class="btn small ghost" id="devLog" type="button">Save log</button></div>
+                </div>
+                <div class="srow">
+                  <div class="srow-text"><b>Add another keyboard</b><p class="hint">Try a keyboard that speaks the F75 protocol but has other USB ids: add its ids to a small list. Nothing is written to it before you change a setting.</p></div>
+                  <div class="srow-ctl"><button class="btn small ghost" id="devCustom" type="button">Open custom devices file</button></div>
                 </div>
                 <div class="srow">
                   <div class="srow-text"><b>Compatibility report</b><p class="hint">Everything a developer needs to add support for a keyboard this app does not know, and nothing personal.</p></div>
@@ -887,30 +907,12 @@
     </div>
   </div>
 
-  <div class="upd" id="repoWarn" hidden role="dialog" aria-modal="true" aria-labelledby="repoWarnTitle">
-    <div class="upd-card">
-      <div class="upd-head">
-        <h2 id="repoWarnTitle">Update notice</h2>
-        <p class="upd-sub">We are going to rename the github.com repository from Aula-F75-software to Aula-Control.</p>
-      </div>
-      <div class="upd-body">
-        <div class="upd-notes">
-          <p>Because of this, automatic updates may break.</p>
-          <p>If you want to download the latest version, you will have to download that one version manually. After that, updates will be automatic again.</p>
-          <p>For now the repository keeps its old link. In a few days it will change to the new one.</p>
-          <div class="notice-link"><span>Now:</span><button class="link-btn" type="button" data-link="repo-current">github.com/FaizAsta/Aula-F75-software</button></div>
-          <div class="notice-link"><span>In a few days:</span><button class="link-btn" type="button" data-link="repo-new">github.com/FaizAsta/Aula-Control</button></div>
-        </div>
-      </div>
-      <div class="upd-actions"><button class="upd-act upd-main" id="repoWarnOk" type="button">Got it</button></div>
-    </div>
-  </div>
-
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 </div>
 
 <script src="js/support-links.js"></script>
 <script src="js/protocol.js"></script>
+<script src="js/codes.js"></script>
 <script src="js/hid-tap.js"></script>
 <script src="js/capture-format.js"></script>
 <script src="js/capture.js"></script>
@@ -943,8 +945,12 @@
 <script src="js/stylepick.js"></script>
 <script src="js/stylepick-ui.js"></script>
 <script src="js/custom-fx.js"></script>
+<script src="js/image-paint.js"></script>
+<script src="js/image-paint-ui.js"></script>
 <script src="js/app.js"></script>
 <script src="js/capture-ui.js"></script>
+<script src="js/music-core.js"></script>
+<script src="js/music-fx.js"></script>
 <script src="js/i18n-ui.js"></script>
 <script src="js/devpic.js"></script>
 <script src="js/glide.js"></script>
@@ -953,7 +959,6 @@
 <script src="js/support.js"></script>
 <script src="js/select.js"></script>
 <script src="js/whatsnew-ui.js"></script>
-<script src="js/repo-notice.js"></script>
 <script src="js/glass-motion.js"></script>
 <script src="js/glass-ios27.js"></script>
 <script src="js/classic-motion.js"></script>

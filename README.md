@@ -52,7 +52,7 @@
 **An unofficial Windows and Linux app for AULA F75 keyboards.**<br>
 Battery, lighting effects, per-key RGB and a live preview.
 
-[![Website](https://img.shields.io/badge/WEBSITE-OPEN-0053f1?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=14161f)](https://faizasta.github.io/Aula-Control/)
+[![Website](https://img.shields.io/badge/WEBSITE-OPEN-0053f1?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=14161f)](https://faizasta.github.io/Aula-F75-software/)
 [![Version](https://img.shields.io/github/v/release/FaizAsta/Aula-F75-software?style=for-the-badge&label=VERSION&logo=github&logoColor=white&labelColor=14161f&color=0053f1)](../../releases)
 [![Downloads](https://img.shields.io/github/downloads/FaizAsta/Aula-F75-software/total?style=for-the-badge&label=DOWNLOADS&logo=github&logoColor=white&labelColor=14161f&color=22c55e)](../../releases)
 [![Platform](https://img.shields.io/badge/PLATFORM-WINDOWS%20%7C%20LINUX-0078d4?style=for-the-badge&logo=linux&logoColor=white&labelColor=14161f)](#download)
@@ -67,18 +67,36 @@ Battery, lighting effects, per-key RGB and a live preview.
 - Panels, buttons, sliders and switches become glass that blurs the picture behind them. **Classic** is still the default.
 - Looks best with a background picture (Settings > Theme).
 - On an older computer, set **Refraction** to 0 under **Customise** for much lighter glass. Switch back to **Classic** there any time.
+- **Edge shape** under **Customise**: **Circle** (soft, round bend, the default) or **Squircle** (flat middle, bend packed against the edge).
 
 ## Picture and video backgrounds
 
 **Settings > Theme > Background** puts your own picture or looping video (live wallpaper) behind the app.
 
 - **Choose picture or video:** PNG, JPEG, WebP, MP4, WebM or GIF. The app works out which it is. Videos in H.264, VP8, VP9 or AV1 normally play (some `.mov` files do not).
-- **Pictures:** a shrunk copy is kept, so moving or deleting the original is fine.
+- **Pictures (up to 100 MB):** a shrunk copy is kept, so moving or deleting the original is fine.
 - **Videos and GIFs (up to 500 MB):** copied into the app's data folder and played muted in a loop. Paused when the window is hidden, minimized or not in focus (a GIF can't pause, so it is hidden instead).
 - Pick **None** to remove your background and delete the copy.
 - **Opacity** works for both.
 - **Warning:** video uses the GPU. 1080p is plenty, 4K uses the most, and Liquid glass is the heaviest with video. If it stutters, try a lower resolution, a shorter file, or Classic.
 - Video files placed in `src/img/backgrounds` are not presets. Use **Choose picture or video** instead.
+
+## Music rhythm
+
+- **Lighting > Custom > Music rhythm** makes the keys follow the sound the computer is playing.
+- **F75, F75 Pro and F87**, on the USB-C cable or the 2.4G dongle. Not on the F75 Max or F75 HE yet.
+- **Windows:** system sound only, never the microphone. On Linux pick the input that starts with "Monitor of".
+- **Effect:** Audio dance - soft. Pick its picture on the left; Gain factor, Smoothness, the colour picker (seven editable swatches, and the rainbow is ColorFull) and Start / Stop are in the right-hand column, where Brightness, Speed and Colour are for the other effects.
+- Uses the keyboard's live mode, so nothing is saved on it. The dongle runs at about 14 frames a second and uses more battery.
+- New and untested on a real keyboard.
+
+## Per-key: paint from a picture
+
+- **Per-key > Colour > Image** colours the keys from a picture (PNG, JPEG, WebP, GIF or BMP). Choose one or drop it on the box.
+- A frame in the keyboard's shape sits on the picture. Drag it to move, drag a handle to resize, **Fit frame** puts it back. Each key takes the average colour under it, and the keyboard picture follows live.
+- **Saturation** brightens dull photos. **Remove** forgets the picture.
+- All models, F75 Max and F75 HE included. Press **Apply to keyboard** to write it, like any other paint.
+- Still pictures only: an animated GIF uses its first picture. The picture is not saved, only the colours you apply.
 
 ## Read this first
 
@@ -112,6 +130,12 @@ No keyboard? Try the demo: click the Aula logo, choose **Demo keyboards**, then 
   The AppImage carries update information, so tools like AppImageUpdate, Gear Lever or AppImageLauncher can update it
   from the latest release (the release has an **Aula-Control-x86_64.AppImage.zsync** file for that).
 
+## Updates
+
+- **Settings > App > Check for updates automatically** looks on GitHub for a newer version.
+- Beta (pre-release) versions are not offered by default. Turn on **Get beta updates** in the same place to be offered them too. Betas may have bugs.
+- The installed Windows app installs updates itself. The portable file and Linux open the download page.
+
 ## Community
 
 - Join the [Discord server](https://discord.gg/BdeQygyRwN) to ask for help, share ideas or report a problem. Feature ideas are welcome.
@@ -129,6 +153,7 @@ No keyboard? Try the demo: click the Aula logo, choose **Demo keyboards**, then 
 | :-- | :-: | :-: | :-: | :-: | :-: |
 | Lighting effects (15; 20 on the F75 Max, 19 on the F75 HE) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Per-key RGB | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Music rhythm (USB-C cable or 2.4G dongle) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Live preview of your model | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Battery level | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Key assignment (experimental) | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -182,6 +207,13 @@ All pictures show the Liquid glass UI over a background photo, with a simulated 
 - Lighting works over the 2.4G dongle (best) or USB-C cable. Bluetooth only gives the battery level.
 - **F75 Max screen over the 2.4G dongle** is not possible yet: nothing known says how a picture reaches the keyboard that way. **Settings > Debugging > F75 Max screen > Check the screen** shows whether the dongle offers an interface for pictures (it only reads, it sends nothing). Save the compatibility report there and send it on Discord.
 - The red low-battery light is written by the app, so it only works while Aula Control is running. Hidden in the tray is fine; if you quit the app, nothing watches the battery. Turn on **Start with Windows** in Settings, App to keep it running. Hover the tray icon to see what the app uses right now (CPU and memory, measured by Electron).
+
+## Other keyboards and what every code means
+
+- **What each code does:** [docs/PROTOCOL.md](docs/PROTOCOL.md) lists every command the app sends or hears, for the F75 dongle, the F75 USB-C cable, the F75 Max and the F75 HE. The traffic recorder adds `; what it does` after each report it knows.
+- **Another keyboard on the F75 protocol (other USB ids):** **Settings > Debugging > Add another keyboard > Open custom devices file**, add a line like `{ "vid": "0x258a", "pid": "0x010c", "link": "wired" }` (`link` is `dongle` or `wired`), save. No restart. The compatibility report prints a ready line for devices that look like it.
+- Only the F75 protocol can be added by hand. The F75 Max and F75 HE keep their own ids. On Linux each added keyboard also needs a udev rule (the report prints it).
+- **Link quality:** the compatibility report now shows retries, timeouts and answer times. A reply with a wrong checksum is thrown away only on a link that has shown it fills the checksum in.
 
 ## Traffic recorder (for bug reports)
 

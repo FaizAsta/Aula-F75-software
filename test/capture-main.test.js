@@ -260,7 +260,7 @@ test('records from the app window become lines; records from anything else are i
     b.ipc.on['capture:append'](me, 'not a list');
     const text = read(b);
     assert.match(text, /DEVICE +app#1\/dongle +3554:fa09 "AULA F75"/);
-    assert.match(text, /TX +app#1\/dongle +id 0x13 +19 B +04 01 00 00\n/);
+    assert.match(text, /TX +app#1\/dongle +id 0x13 +19 B +04 01 00 00(?:  ; [^\n]+)?\n/);
     assert.match(text, /RX +app#1\/dongle +id 0x13 +19 B +55 12 01 02\n/);
     assert.doesNotMatch(text, /de ad/, 'a sender that is not the app window writes nothing');
     assert.doesNotMatch(text, /bogus/);

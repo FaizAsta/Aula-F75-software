@@ -175,7 +175,7 @@
     // running left to right, top to bottom or diagonally. Only the picture changes; Apply writes it to the keyboard.
 
     const PK_STORE = `aula.${FAM.id}.paint`;
-    const PAINTS = ['solid', 'gradient', 'rainbow'];
+    const PAINTS = ['solid', 'gradient', 'rainbow', 'image']; // image: the colours come from a picture (image-paint.js, image-paint-ui.js)
     const DIRS = ['x', 'y', 'xy'];
     const HEX6 = /^#[0-9a-f]{6}$/i;
     const GRADIENTS = [
@@ -220,6 +220,24 @@
     }
     const getView = () => (ctx.canvasView ? ctx.canvasView() : null);
     const BYLED = new Map(LAYOUT.map((k) => [k.led, k]));
+
+    // The picture editor of Paint with > Image (the same one the F75's Per-key page has). Choosing a picture, moving its frame or changing
+    // the saturation paints every key at once; Apply writes the result to the keyboard like any other paint.
+    const IMG = window.AulaImagePaint && window.AulaImagePaint.createEditor
+      ? window.AulaImagePaint.createEditor({
+          keys: () => LAYOUT.map((k) => ({ led: k.led, x: k.x, y: k.y, w: k.w, h: k.h || 1 })),
+          size: () => {
+            const g = MX.GRID || { w: 16, h: 6 };
+            return { w: g.w, h: g.h };
+          },
+          onChange: (colors) => {
+            if (pk.paint === 'image') max.paintWith(LAYOUT.map((k) => k.led), (led) => colors.get(led) || null);
+          },
+          toast: (m, kind) => toast(m, kind),
+          onState: () => refreshPerkey(),
+        })
+      : null;
+    const imageReady = () => !!IMG && IMG.hasImage();
 
     // ---- key assignment: the Keyboard tab's card
     // The F75's Keys card (keys-ui.js, copied from the Keys tab's markup) over this keyboard's own key records (keys.js family()). The F75 HE
@@ -317,6 +335,11 @@
     }
     /** Paints the given lights. fit = true runs a gradient or rainbow across just these keys (Paint selected); otherwise across the whole board. */
     function paintLeds(leds, fit = false) {
+      if (pk.paint === 'image') {
+        // The picture decides each key's colour. Nothing to paint with until one is chosen (the hint says so).
+        if (imageReady()) max.paintWith(leds, (led) => IMG.colorFor(led) || null);
+        return;
+      }
       const sp = pkSpan(fit ? leds.map((l) => BYLED.get(l)).filter(Boolean) : LAYOUT);
       max.paintWith(leds, (led) => {
         const k = BYLED.get(led);
@@ -536,7 +559,7 @@
         savePk();
         refreshPerkey();
       });
-      refs.paintSeg = pseg('mxPaintWith', 3, 'Paint with', [{ v: 'solid', label: 'Solid' }, { v: 'gradient', label: 'Gradient' }, { v: 'rainbow', label: 'Rainbow' }], 'paint', (v) => {
+      refs.paintSeg = pseg('mxPaintWith', 4, 'Paint with', [{ v: 'solid', label: 'Solid' }, { v: 'gradient', label: 'Gradient' }, { v: 'rainbow', label: 'Rainbow' }, { v: 'image', label: 'Image' }], 'paint', (v) => {
         pk.paint = v;
         savePk();
         syncPaint();
@@ -618,11 +641,13 @@
               el('div', { class: 'pk-edit' },
                 el('div', { class: 'color-edit pk-color' }, el('label', { class: 'color-pick' }, el('span', { class: 'sr', text: 'Paint colour' }), refs.pkInput), refs.pkHex),
                 refs.swap),
-              refs.pkSwatches),
+              refs.pkSwatches,
+              el('div', { class: 'pk-img-slot' }, IMG ? IMG.controls : null)),
             el('div', { class: 'field pk-col pk-col-do' },
               el('div', { class: 'pk-opts' },
                 el('div', { class: 'pk-opt pk-opt-dir' }, el('h3', { text: 'Direction' }), refs.dirSeg),
                 el('div', { class: 'pk-opt pk-opt-presets' }, el('h3', { text: 'Presets' }), refs.presets)),
+              el('div', { class: 'pk-image' }, IMG ? IMG.stage : null),
               el('div', { class: 'pk-act' }, refs.paintSel, refs.fillAll))),
           el('div', { class: 'pk-foot' },
             el('div', { class: 'btn-row first' }, refs.applyK),
@@ -770,10 +795,14 @@
       $('#mxSelCount').textContent = `${sel.size} ${sel.size === 1 ? 'key' : 'keys'} selected`;
       refs.tool.style.setProperty('--i', pk.tool === 'brush' ? 1 : 0);
       for (const b of refs.tool.children) b.setAttribute('aria-checked', b.dataset.tool === pk.tool ? 'true' : 'false');
-      const withWhat = pk.paint === 'gradient' ? 'the gradient below (each key gets the colour for its place)' : pk.paint === 'rainbow' ? 'the rainbow below (each key gets the colour for its place)' : 'the colour below';
-      $('#mxToolHint').textContent = pk.tool === 'brush'
-        ? `Click or drag across the keys above to paint them with ${withWhat}.`
-        : `Click or drag across the keys above to select them, then press Paint selected${pk.paint === 'solid' ? '' : ` (the ${pk.paint} fits those keys)`}.`;
+      const imgMode = pk.paint === 'image';
+      const withWhat = pk.paint === 'gradient' ? 'the gradient below (each key gets the colour for its place)' : pk.paint === 'rainbow' ? 'the rainbow below (each key gets the colour for its place)' : imgMode ? 'the picture on the right (each key gets the colour of the part of the picture under it)' : 'the colour below';
+      if (IMG) IMG.refresh();
+      $('#mxToolHint').textContent = imgMode && !imageReady()
+        ? 'Choose a picture first. Moving the frame over it then colours the whole keyboard.'
+        : pk.tool === 'brush'
+          ? `Click or drag across the keys above to paint them with ${withWhat}.`
+          : `Click or drag across the keys above to select them, then press Paint selected${pk.paint === 'solid' || imgMode ? '' : ` (the ${pk.paint} fits those keys)`}.`;
       const note = max.cable
         ? 'Painting only changes the picture. Press Apply to keyboard to write it and switch the keyboard to its user-defined lighting.'
         : max.dongle
@@ -782,7 +811,8 @@
             : 'Per-key colours need the USB-C cable: the 2.4G dongle only carries 32 bytes at a time.'
           : '';
       $('#mxPkHint').textContent = `${max.keyColors.size} of ${LAYOUT.length} keys lit. ${note}`.trim();
-      refs.paintSel.disabled = sel.size === 0;
+      refs.paintSel.disabled = sel.size === 0 || (imgMode && !imageReady());
+      refs.fillAll.disabled = imgMode && !imageReady();
       refs.selNone.disabled = sel.size === 0;
     }
     function refreshPerkey() {

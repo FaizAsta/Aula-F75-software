@@ -40,7 +40,7 @@
   const PRESET_DIR = 'img/backgrounds'; // under src/, next to index.html
   const PRESET_EXT = /\.(png|jpe?g|webp)$/i;
   const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp']; // the still pictures the one "Choose picture or video" button offers
-  const MAX_FILE = 25 * 1024 * 1024; // the file the person picks
+  const MAX_FILE = 100 * 1024 * 1024; // the picture the person picks (the saved copy is shrunk, see MAX_STORED)
   const MAX_STORED = 3 * 1024 * 1024; // the saved copy, as text (a data URL)
 
   const VIDEO_DIR = 'backgrounds'; // under the app's data folder (never under src/): where the copies of the person's videos live
@@ -243,7 +243,7 @@
   /** A picked File -> a shrunk data URL. Rejects with a message that can be shown as it is. */
   async function fromFile(file) {
     if (!file || !/^image\//.test(file.type || '')) throw new Error('Pick a picture (PNG, JPEG or WebP).');
-    if (file.size > MAX_FILE) throw new Error('That picture is too big (over 25 MB).');
+    if (file.size > MAX_FILE) throw new Error(`That picture is too big (over ${Math.floor(MAX_FILE / 1048576)} MB).`);
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => {

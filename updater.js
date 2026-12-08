@@ -9,9 +9,11 @@
  * checked, and so is the SHA-256 checksum when GitHub lists one for the file.
  *
  * Betas: a version like 1.5.3-beta.2 keeps its "-beta.2" (it is shown that way and compared that way: beta.2 is newer
- * than beta.1, and the final 1.5.3 is newer than any beta of it). Nobody is ever offered a pre-release by the app: no
- * update icon, no popup, no notification. A pre-release is only for people who download it by hand from the GitHub
- * releases page. A person running a beta is still offered the final release once it is newer than their beta.
+ * than beta.1, and the final 1.5.3 is newer than any beta of it). By default nobody is offered a pre-release by the app:
+ * no update icon, no popup, no notification, and a pre-release is only for people who download it by hand from the GitHub
+ * releases page. A person who switches on "Get beta updates" in Settings (`beta: true` below) is offered pre-releases
+ * like any other update, newest version first. A person running a beta is always offered the final release once it is
+ * newer than their beta.
  */
 
 const crypto = require('node:crypto');
@@ -20,6 +22,7 @@ const path = require('node:path');
 
 const DOWNLOAD_HOSTS = ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'];
 const NOTES_MAX = 6000;
+const LIST_SIZE = 30; // how many of the newest releases are looked at when betas are on
 const AGENT = 'aula-control-updater';
 
 /** "owner/repo" from "owner/repo" or any github.com address of it. null when empty or still the OWNER/REPO placeholder. */
@@ -103,13 +106,13 @@ function isPrerelease(rel) {
 }
 
 /**
- * What the app needs from a GitHub release object, or null when it is not an update: a draft, a pre-release (never offered,
- * whatever version is installed), or not newer than `current`.
+ * What the app needs from a GitHub release object, or null when it is not an update: a draft, a pre-release (offered only
+ * when `beta` is true, the person's "Get beta updates" choice; off unless they switched it on), or not newer than `current`.
  * `installable` says whether this copy of the app can replace itself (the installed Windows build can; the portable file
  * and other systems send the person to the release page instead).
  */
-function pickRelease(rel, { repo, current, installable }) {
-  if (!rel || rel.draft || isPrerelease(rel) || !isNewer(rel.tag_name, current)) return null;
+function pickRelease(rel, { repo, current, installable, beta = false }) {
+  if (!rel || rel.draft || (isPrerelease(rel) && !beta) || !isNewer(rel.tag_name, current)) return null;
   const file = (rel.assets || []).find((a) => a && /setup[\w. -]*\.exe$/i.test(String(a.name || '')) && validDownloadUrl(a.browser_download_url));
   const digest = file && /^sha256:([0-9a-f]{64})$/i.exec(String(file.digest || ''));
   const asset = file
@@ -117,6 +120,7 @@ function pickRelease(rel, { repo, current, installable }) {
     : null;
   return {
     version: formatVersion(parseVersion(rel.tag_name)),
+    prerelease: isPrerelease(rel),
     current,
     notes: String(rel.body || '').slice(0, NOTES_MAX),
     page: releasePage(rel.html_url, repo),
@@ -129,13 +133,16 @@ const failure = (message) => ({ status: 'error', message });
 
 /**
  * Asks GitHub for the newest release. Resolves to { status: 'available', info } | { status: 'current' } | { status: 'error', message }.
- * Everyone (stable or beta) asks for the repository's latest release, which GitHub never fills with a pre-release, and
- * pickRelease also refuses any pre-release tag, so a pre-release can never reach the update dialog.
+ * Without `beta` (the default) everyone, on a stable version or a beta, asks for the repository's latest release, which GitHub
+ * never fills with a pre-release, and pickRelease also refuses any pre-release tag, so a pre-release can never reach the
+ * update dialog. With `beta: true` it asks for the newest releases of the repository instead (pre-releases included) and
+ * takes the highest version that is newer than `current`.
  */
-async function checkForUpdate({ repo, current, installable, fetch }) {
+async function checkForUpdate({ repo, current, installable, beta = false, fetch }) {
   let res;
   try {
-    res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+    const url = beta ? `https://api.github.com/repos/${repo}/releases?per_page=${LIST_SIZE}` : `https://api.github.com/repos/${repo}/releases/latest`;
+    res = await fetch(url, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': AGENT },
       signal: AbortSignal.timeout(15000),
     });
@@ -152,6 +159,7 @@ async function checkForUpdate({ repo, current, installable, fetch }) {
     return failure('GitHub sent a reply that could not be read.');
   }
   const published = (Array.isArray(body) ? body : [body]).filter((r) => r && !r.draft);
+  if (Array.isArray(body) && !published.length) return failure('No release has been published on GitHub yet.');
   // A release whose tag is not a version must be reported, not silently treated as "you have the latest".
   const odd = published.find((r) => !r.prerelease && !parseVersion(r.tag_name));
   if (odd && published.length === 1) {
@@ -159,7 +167,7 @@ async function checkForUpdate({ repo, current, installable, fetch }) {
   }
   let best = null;
   for (const rel of published) {
-    const info = pickRelease(rel, { repo, current, installable });
+    const info = pickRelease(rel, { repo, current, installable, beta });
     if (info && (!best || isNewer(info.version, best.version))) best = info;
   }
   return best ? { status: 'available', info: best } : { status: 'current' };

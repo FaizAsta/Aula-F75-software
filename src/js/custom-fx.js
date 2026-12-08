@@ -73,6 +73,7 @@
   const effects = []; // the custom effects, in the order they were added
   let mounts = []; // one per effects grid: { grid, note, bar, seg, list, empty, tiles }
   let picked = null; // id of the custom effect that was picked last
+  const watchers = []; // called with the new source whenever Stock / Custom changes (a custom effect's own controls follow it)
 
   // ---------------------------------------------------------------- the switch
   const buttons = (m) => Array.from(m.seg.querySelectorAll('.seg-btn'));
@@ -99,6 +100,13 @@
     save(source);
     mounts = mounts.filter((m) => m.grid.isConnected); // an earlier build of the Max / HE page leaves its block behind
     mounts.forEach(sync);
+    for (const f of watchers) {
+      try {
+        f(source);
+      } catch (_) {
+        /* one watcher failing must not stop the switch */
+      }
+    }
     return true;
   }
 
@@ -233,6 +241,9 @@
     mount,
     source: () => source,
     setSource,
+    onSource: (fn) => {
+      if (typeof fn === 'function') watchers.push(fn);
+    },
     add,
     pick,
     effects: () => effects.slice(),

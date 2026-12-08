@@ -230,6 +230,86 @@
 .pk-bright[data-on="false"] h3,
 .pk-bright[data-on="false"] .meter { opacity: 0.5; }
 
+/* Image paint. Colour > Image colours the keys from a picture: the Colour column holds the buttons and the Saturation slider, and a row
+   across the card holds the picture with a keyboard-shaped frame on it. Everything else of Solid / Gradient / Rainbow is hidden. */
+.pk-img-slot, .pk-image { display: none; }
+.pk-card[data-paint="image"] .pk-stops,
+.pk-card[data-paint="image"] .pk-edit,
+.pk-card[data-paint="image"] .pk-col-colour .swatches,
+.pk-card[data-paint="image"] .pk-opts { display: none; }
+.pk-card[data-paint="image"] .pk-img-slot { display: block; margin-top: 14px; }
+.pk-card[data-paint="image"] .pk-image { display: block; }
+/* The picture needs room, and the third column is free while Image is the paint: it gets the most width (the columns stack on a narrow
+   window, see the media query below, so this is for the wide layout only). */
+@media (min-width: 881px) {
+  .pk-card[data-paint="image"] { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.1fr) minmax(0, 1.65fr); }
+}
+
+.pk-img-ctl { display: flex; flex-direction: column; gap: 10px; }
+.pk-img-ctl > .btn { width: 100%; }
+.pk-img-ctl .hint { margin-top: 0; }
+.pk-img-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-img-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.pk-img-row .btn { padding: 0 8px; }
+.pk-img-sat .field-head { margin-bottom: 0; }
+.pk-img-sat .range-wrap { padding-top: 0; }
+
+.pk-img-stage {
+  --pk-stage-h: 250px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: var(--pk-stage-h);
+  border-radius: 18px;
+  background: rgb(var(--ink) / 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+  transition: box-shadow 0.15s;
+}
+.pk-img-stage.over { box-shadow: inset 0 0 0 2px var(--accent); }
+.pk-img-empty { margin: 0; padding: 0 18px; text-align: center; font-size: 14px; color: var(--muted); }
+.pk-img-stage[data-has="true"] .pk-img-empty { display: none; }
+
+/* The box hugs the picture exactly, so the frame's percentages are shares of the picture. clip-path keeps the dimming outside the frame to
+   the picture (plus room for the handles that stick out past the edge). */
+.pk-img-box { position: relative; display: none; max-width: 100%; max-height: 100%; line-height: 0; clip-path: inset(-12px); }
+.pk-img-stage[data-has="true"] .pk-img-box { display: block; }
+.pk-img-canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: var(--pk-stage-h); user-select: none; -webkit-user-drag: none; }
+
+.pk-img-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5);
+  cursor: move;
+  touch-action: none;
+}
+.pk-img-frame:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+.pk-img-stage.dragging, .pk-img-stage.dragging * { cursor: grabbing; }
+.pk-img-keys { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pk-img-keys rect { fill: rgb(255 255 255 / 0.07); stroke: rgb(255 255 255 / 0.6); stroke-width: 1; }
+
+.pk-img-h {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -7px 0 0 -7px; /* centred on the frame's border (2 px) */
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  background: #fff;
+}
+.pk-img-h::after { content: ""; position: absolute; inset: -9px; } /* a bigger target than the square you see */
+.pk-img-h[data-h="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+.pk-img-h[data-h="n"] { left: 50%; top: 0; cursor: ns-resize; }
+.pk-img-h[data-h="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+.pk-img-h[data-h="e"] { left: 100%; top: 50%; cursor: ew-resize; }
+.pk-img-h[data-h="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+.pk-img-h[data-h="s"] { left: 50%; top: 100%; cursor: ns-resize; }
+.pk-img-h[data-h="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+.pk-img-h[data-h="w"] { left: 0; top: 50%; cursor: ew-resize; }
+
 /* The two lines of help under the card. */
 .pk-foot { margin: 10px 6px 0; }
 .pk-foot .hint { margin-top: 4px; }

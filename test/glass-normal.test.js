@@ -273,7 +273,7 @@ test('glass.js: dragging Refraction to 0 drops every filter for the plain blur, 
 
 test('glass.js: the path is chosen in one place (isLight), and Realistic boxes keep their extra frost without the bending', () => {
   const js = src('js', 'glass.js');
-  assert.ok(/const isLight = \(\) => params\.amount === 0;/.test(js));
+  assert.ok(/const isLight = \(\) => params\.amount === 0 \|\| frostNow;/.test(js), 'light glass: Refraction 0, or the window is frosted (glass-frost.css)');
   const mark = js.slice(js.indexOf('function markNormal'), js.indexOf('// ---- displacement map'));
   assert.ok(mark.includes('panelFrost(true)'), 'a box of Realistic keeps its extra frost');
   const move = js.slice(js.indexOf('function moveTo'), js.indexOf('window.AulaGlass'));

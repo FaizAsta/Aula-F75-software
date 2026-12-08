@@ -33,6 +33,6 @@ html.glass.glass-normal[data-theme="light"] {
     inset 0 0 16px -4px rgb(255 255 255 / 0.55);
 }
 
-/* The slider lens, held: a clear drop you look through at the track. A blur would hide the bar under it, so it is left sharp and only
-   its rim and shadow show (Realistic does the same with a blur of a quarter of the setting). */
-html.glass.glass-normal .range-lens.ag.held { --ag-filter: blur(0.4px); }
+/* The slider lens, held: a clear drop you look through at the track. A blur would hide the bar under it, so it has none, whatever the
+   Blur setting is, and only its rim and shadow show (the bending Realistic does the same: its slider lens has no frost either). */
+html.glass.glass-normal .range-lens.ag.held { --ag-filter: blur(0px); }

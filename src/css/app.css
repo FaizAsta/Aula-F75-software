@@ -1117,6 +1117,9 @@ html.frost, html.frost body { background: transparent; }
 .seg-glass { width: 360px; max-width: 100%; }
 .seg-glass::before { transition: transform 0.3s var(--spring), opacity 0.2s; }
 .seg-glass.seg-none::before { opacity: 0; } /* the sliders hold a mix of their own: no look is lit */
+/* Edge shape picker (Customise): two short names, so narrower than the look picker. */
+.seg-edge { width: 240px; max-width: 100%; }
+.seg-edge::before { transition: transform 0.3s var(--spring), opacity 0.2s; }
 /* The four sliders behind the Customise button. They are rows of the same box, so the line above them is drawn here (a row inside a wrapper is not the next sibling of the one before it). */
 .glass-custom { border-top: 1px solid var(--line); }
 .glass-custom[hidden] { display: none; }

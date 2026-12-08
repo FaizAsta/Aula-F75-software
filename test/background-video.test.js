@@ -324,7 +324,7 @@ test('readImage() hands the main process a chosen picture as bytes, and refuses 
   assert.equal((await bgvideo.readImage(write('a.webp', png))).type, 'image/webp');
   for (const bad of ['notes.txt', 'loop.gif', 'clip.mp4']) assert.equal((await bgvideo.readImage(write(bad, png))).ok, false, `${bad} is not read as a picture`);
   assert.match((await bgvideo.readImage(write('empty.png', Buffer.alloc(0)))).error, /empty/);
-  assert.match((await bgvideo.readImage(write('big.png', Buffer.alloc(BG.MAX_FILE + 1)))).error, /too big \(over 25 MB\)/);
+  assert.match((await bgvideo.readImage(write('big.png', Buffer.alloc(BG.MAX_FILE + 1)))).error, /too big \(over 100 MB\)/);
   fs.mkdirSync(path.join(src, 'folder.png'));
   assert.equal((await bgvideo.readImage(path.join(src, 'folder.png'))).ok, false, 'a folder named like a picture is refused');
   assert.match((await bgvideo.readImage(path.join(src, 'gone.png'))).error, /Could not open/);
@@ -389,3 +389,15 @@ test('the Background panel shows your own picture or video as a recent tile (or,
   }
 });
 
+
+test('the file size limits for a picture and for a screen GIF are at least 100 MB (a video was already 500 MB)', () => {
+  assert.ok(BG.MAX_FILE >= 100 * 1024 * 1024);
+  assert.ok(BG.MAX_VIDEO >= BG.MAX_FILE);
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert.match(read('src/js/maxscreen-ui.js'), /const GIF_MAX_BYTES = 100 \* 1024 \* 1024;/);
+  assert.match(read('src/js/maxscreen-editor.js'), /const FILE_MAX_BYTES = 100 \* 1024 \* 1024;/);
+  assert.doesNotMatch(read('bgvideo.js'), /over 25 MB/, 'the message comes from the limit, not from a typed number');
+  assert.doesNotMatch(read('src/js/background.js'), /over 25 MB/);
+});

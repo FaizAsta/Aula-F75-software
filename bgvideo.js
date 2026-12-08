@@ -63,7 +63,7 @@ async function readImage(srcPath) {
   const name = path.basename(String(srcPath));
   if (!stat.isFile() || !bg.isImageFileName(name)) return { ok: false, error: 'Pick a picture, a video (MP4 or WebM) or an animated GIF.' };
   if (!(stat.size > 0)) return { ok: false, error: 'That file is empty.' };
-  if (stat.size > bg.MAX_FILE) return { ok: false, error: 'That picture is too big (over 25 MB).' };
+  if (stat.size > bg.MAX_FILE) return { ok: false, error: `That picture is too big (over ${Math.floor(bg.MAX_FILE / 1048576)} MB).` };
   try {
     const ext = path.extname(name).toLowerCase();
     const type = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';

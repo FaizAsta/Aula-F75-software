@@ -4,9 +4,9 @@
  * and polls the battery. Knows nothing about the DOM.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./protocol.js'), require('./transport.js'));
-  else root.AulaEngine = factory(root.AulaProtocol, root.AulaTransport);
-})(typeof self !== 'undefined' ? self : globalThis, function (P, T) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./protocol.js'), require('./transport.js'), require('./codes.js'));
+  else root.AulaEngine = factory(root.AulaProtocol, root.AulaTransport, root.AulaCodes);
+})(typeof self !== 'undefined' ? self : globalThis, function (P, T, CODES) {
   'use strict';
 
   const { Emitter, Transport, FeatureTransport, CommError, sleep, hex, withTimeout } = T;
@@ -320,8 +320,24 @@
       return ORDER.filter((k) => !this.readable[k]);
     }
 
+    /**
+     * What a packet in the log does, from the code book ('' when it is not a code the book knows). `p` is the report as the transport
+     * logs it: with its report id in front (0x13 on the dongle, 0x06 for a cable feature report).
+     */
+    _what(dir, p) {
+      if (!CODES || !CODES.explain || !p || p.length < 2) return '';
+      try {
+        const feature = p[0] === P.FEATURE_ID && p.length > P.PACKET_LEN;
+        return CODES.explain({ kind: feature ? (dir === 'tx' ? 'ftx' : 'frx') : dir, rid: p[0], bytes: Array.from(p.slice(1)) }, null, { brief: true });
+      } catch (_) {
+        return '';
+      }
+    }
+
     _log(dir, p) {
       const line = { t: Date.now(), dir, hex: hex(p) };
+      const what = this._what(dir, p);
+      if (what) line.what = what;
       this.logLines.push(line);
       if (this.logLines.length > LOG_LIMIT) this.logLines.splice(0, this.logLines.length - LOG_LIMIT);
       this.emit('log', line);
@@ -336,7 +352,13 @@
     }
 
     exportLog() {
-      return this.logLines.map((l) => `${new Date(l.t).toISOString()} ${l.dir} ${l.hex}`).join('\n');
+      return this.logLines.map((l) => `${new Date(l.t).toISOString()} ${l.dir} ${l.hex}${l.what ? `   ; ${l.what}` : ''}`).join('\n');
+    }
+
+    /** How the link to the keyboard is doing (counts, answer times, checksum state), or the last link's when nothing is connected (null if there never was one). See Transport.snapshot. */
+    get linkStats() {
+      const t = this.transport;
+      return t && typeof t.snapshot === 'function' ? t.snapshot() : this._lastLinkStats || null;
     }
 
     // -------------------------------------------------------- connecting
@@ -698,6 +720,7 @@
       if (this._restoreTimer) clearTimeout(this._restoreTimer);
       this._restoreTimer = null;
       const io = this.io;
+      if (this.transport && typeof this.transport.snapshot === 'function') this._lastLinkStats = this.transport.snapshot(); // kept for the compatibility report
       if (this.transport) this.transport.close();
       this.transport = null;
       this.io = null;

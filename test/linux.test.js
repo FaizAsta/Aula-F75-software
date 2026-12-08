@@ -31,17 +31,17 @@ test('the Windows build is unchanged', () => {
   assert.equal(pkg.build.portable.artifactName, 'Aula-Control-Portable.${ext}');
 });
 
-test('the udev rule covers every USB id main.js opens, and the .deb installs it', () => {
-  const main = read('main.js');
-  const block = main.match(/const KNOWN_IDS = \[([\s\S]*?)\];/);
-  assert.ok(block, 'KNOWN_IDS in main.js');
-  const ids = [...block[1].matchAll(/\[0x([0-9a-f]{4}), 0x([0-9a-f]{4})\]/gi)].map((m) => [m[1].toLowerCase(), m[2].toLowerCase()]);
+test('the udev rule covers every USB id the app opens (the built-in table in protocol.js), and the .deb installs it', () => {
+  const P = require('../src/js/protocol.js');
+  const ids = P.DEVICES.filter((d) => !d.custom).map((d) => [d.vid.toString(16).padStart(4, '0'), d.pid.toString(16).padStart(4, '0')]);
   assert.ok(ids.length >= 4, 'found the ids');
   const rules = read('linux/99-aula-control.rules');
   for (const [v, p] of ids) {
-    assert.match(rules, new RegExp(`idVendor}=="${v}", ATTRS{idProduct}=="${p}", TAG\\+="uaccess"`), `no rule for ${v}:${p}`);
+    assert.match(rules, new RegExp(`idVendor}==\"${v}\", ATTRS{idProduct}==\"${p}\", TAG\\+=\"uaccess\"`), `no rule for ${v}:${p}`);
   }
   assert.ok(pkg.build.deb.fpm.some((a) => a.startsWith('linux/99-aula-control.rules=/etc/udev/rules.d/')));
+  const main = read('main.js');
+  assert.doesNotMatch(main, /KNOWN_IDS/, 'main.js has no second copy of the id table');
 });
 
 // The workflow is not in the project zip (the unpack step never touches .github), so this runs only in a checkout that has it.

@@ -103,9 +103,10 @@ test('the switch is on the Theme page, hidden unless frosting works, and saved w
   const app = read('src', 'js', 'app.js');
   assert.match(app, /style: 'classic', frost: true \}/, 'on by default');
   assert.match(app, /prefs\.frost = prefs\.frost !== false/, 'anything but an explicit off means on');
-  assert.match(app, /prefs\.frost = !prefs\.frost;\s*savePrefs\(\);/, 'the switch toggles and saves it');
-  assert.match(app, /F\.set\(prefs\.frost && !picture\)/, 'a picture overrides the switch');
-  assert.match(read('main.js'), /JSON\.parse\(mem\['aula\.prefs'\] \|\| '\{\}'\)\.frost !== false/, 'the desktop app reads the same saved switch at start');
+  assert.match(app, /prefs\.glassFrost = prefs\.glassFrost === true/, 'with Liquid glass only an explicit on means on');
+  assert.match(app, /else prefs\.frost = !prefs\.frost;\s*savePrefs\(\);/, 'the switch toggles and saves it');
+  assert.match(app, /F\.set\(frostOn\(\) && !picture\)/, 'a picture overrides the switch');
+  assert.match(read('main.js'), /prefs\.style === 'glass' \? prefs\.glassFrost === true : prefs\.frost !== false/, 'the desktop app reads the same saved switches at start');
 });
 
 test('the page is wired to it', () => {
@@ -137,4 +138,70 @@ test('Electron is new enough to keep the frost and the rounded corners through m
   const pkg = JSON.parse(read('package.json'));
   const major = Number(String(pkg.devDependencies.electron).match(/(\d+)\./)[1]);
   assert.ok(major >= 38, `package.json asks for Electron ${pkg.devDependencies.electron}; use 38 or newer`);
+});
+
+test('the Frosted window switch works with both styles, each with its own saved setting', () => {
+  const app = read('src', 'js', 'app.js');
+  assert.match(app, /const frostOn = \(\) => \(prefs\.style === 'glass' \? prefs\.glassFrost : prefs\.frost\);/, 'the switch shows the setting of the style that is on');
+  assert.match(app, /\$\('#frostRow'\)\.hidden = !can;/, 'the row is hidden only where frosting is unavailable, not with Liquid glass');
+  assert.match(app, /if \(prefs\.style === 'glass'\) prefs\.glassFrost = !prefs\.glassFrost;/, 'with Liquid glass the click changes the glass setting');
+  assert.ok(!/picture = picture \|\| glass;/.test(app), 'Liquid glass no longer forces the window solid');
+  // renderStyle()/setStyle() re-run renderBackground() (which calls renderFrost) when the style changes, so the row follows the Style buttons
+  assert.match(app, /renderStyle\(\);\s*renderBackground\(\); \/\/ the frosted window steps aside/);
+});
+
+test('Liquid glass: the frosted window is off until the person turns it on, from the first paint', () => {
+  const glass = (extra) => ({ 'aula.prefs': JSON.stringify({ theme: 'dark', style: 'glass', ...extra }) });
+  assert.ok(!load({ supported: true, memory: glass({}) }).classes.has('frost'), 'no glassFrost entry: solid, as Liquid glass always was');
+  assert.ok(!load({ supported: true, memory: glass({ frost: true }) }).classes.has('frost'), 'the Classic switch does not turn it on');
+  assert.ok(load({ supported: true, memory: glass({ glassFrost: true }) }).classes.has('frost'));
+  assert.ok(!load({ supported: true, memory: { ...glass({ glassFrost: true }), 'aula.bgPreset': 'lumine-intertwined.jpg' } }).classes.has('frost'), 'a picture still keeps it solid');
+  // Classic keeps its own switch: a glassFrost entry means nothing there
+  const classic = { 'aula.prefs': JSON.stringify({ theme: 'dark', style: 'classic', frost: false, glassFrost: true }) };
+  assert.ok(!load({ supported: true, memory: classic }).classes.has('frost'));
+});
+
+test('frost.js tells Liquid glass every time the window is frosted or made solid', () => {
+  const classes = new Set();
+  let synced = 0;
+  const window = { AulaGlass: { syncFrost: () => synced++ } };
+  window.aulaHost = { loadMemory: () => ({}), frost: { supported: true, set() {} } };
+  const document = { documentElement: { classList: { toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) } } };
+  vm.runInNewContext(frostSrc, { window, document });
+  window.AulaFrost.set(false);
+  window.AulaFrost.set(true);
+  assert.ok(synced >= 2, 'glass.js is told after the class changed');
+});
+
+test('main.js starts the window frosted for Liquid glass only when glassFrost is on', () => {
+  const main = read('main.js');
+  assert.ok(!/the Liquid glass style paints its own backdrop, so the window stays solid/.test(main), 'the old rule that kept the window solid under glass is gone');
+  assert.match(main, /return FROST_OK && allowed && !FROST_PICTURE_KEYS\.some/);
+});
+
+test('glass-frost.css: loaded after the other glass sheets, every rule starts with html.glass.frost, and the apply bar keeps its tint', () => {
+  const html = read('src', 'index.html');
+  assert.ok(html.indexOf('css/glass-frost.css') > html.indexOf('css/glass-ios27.css'), 'after glass-ios27.css');
+  assert.ok(html.indexOf('css/glass-frost.css') > html.indexOf('css/glass-normal.css'), 'after glass-normal.css');
+  const css = read('src', 'css', 'glass-frost.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const sels = css.split('}').map((b) => b.split('{')[0].trim()).filter(Boolean);
+  assert.ok(sels.length > 0);
+  const topLevel = (text) => {
+    // split on the commas that are not inside (...) or [...]
+    const out = [];
+    let depth = 0;
+    let cur = '';
+    for (const ch of text) {
+      if (ch === '(' || ch === '[') depth++;
+      if (ch === ')' || ch === ']') depth--;
+      if (ch === ',' && depth === 0) {
+        out.push(cur);
+        cur = '';
+      } else cur += ch;
+    }
+    out.push(cur);
+    return out;
+  };
+  for (const group of sels) for (const sel of topLevel(group)) assert.match(sel.trim(), /^html\.glass\.frost[\s:]/, `selector outside Liquid glass over a frosted window: ${sel.trim()}`);
+  assert.match(css, /\.ag-panel:not\(\.applybar\)::after/, 'the apply bar keeps the stronger tint of glass.css');
 });

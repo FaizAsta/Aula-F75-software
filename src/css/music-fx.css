@@ -1,0 +1,57 @@
+/* Music rhythm (js/music-fx.js): its controls are one card in the right-hand column of the Lighting tab, in line with Brightness,
+   Speed and Colour. The left side only holds the effect pictures.
+   Only plain app controls inside (.select, .range, .switch, .color-pick, .btn), so Classic and Liquid glass dress them like every other page. */
+
+.music-panel[hidden] { display: none; }
+
+/* While Music rhythm is the chosen custom effect the keys follow the sound, so the stock cards do not apply and give way.
+   (app.js keeps toggling their [hidden] for the keyboard's own effect; this only overrides it while the card is showing.) */
+.group.is-music > :is(#cardBright, #cardSpeed, #cardColor) { display: none; }
+
+.music-effect { font-size: 12.5px; }
+
+.music-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 0 0;
+}
+.music-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.music-label { color: var(--muted); font-size: 12.5px; }
+.music-row-head .val { color: var(--text); font-weight: 500; font-size: 12.5px; }
+.music-ctl { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.music-ctl > .select { flex: 1 1 auto; min-width: 0; }
+.music-range { flex: 1 1 auto; min-width: 0; }
+.music-refresh { flex: none; }
+
+/* colour: the same swatches, colour chip and hex field as the Colour card of the other effects (css/app.css), only the spacing is tighter here */
+.music-panel .color-edit { margin-top: 4px; }
+
+.music-live {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  margin-top: 18px;
+}
+.music-meter {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  opacity: 0.35;
+  transition: opacity 0.25s;
+}
+.music-panel.is-running .music-meter { opacity: 1; }
+.music-go { flex: none; min-width: 92px; }
+
+.music-note { margin-top: 12px; }
+.music-note[data-bad="true"] { color: var(--bad); }
+.music-hint { margin-top: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .music-meter { transition: none; }
+}

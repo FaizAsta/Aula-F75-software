@@ -64,6 +64,20 @@
   };
   // The numbers of the removed Blur glass look (it was the default look): saved as they are, they are now the Default look (fromSaved).
   const OLD_BLUR = { blur: 2.5, bezel: 14, amount: 60, chroma: 30 };
+  // The shape of the edge (Settings > Theme > Liquid glass > Customise > Edge shape): how the bend falls off from the rim to the inside of
+  // the Edge width. At depth t (0 on the rim, 1 where the bend ends) the picture is pulled by (1 - t)^power of the Refraction, so the rim
+  // always gets the full pull and a bigger power only packs it closer to the rim:
+  //   circle   power 2, a soft round bend that reaches well in (the look the glass always had, so it is the default);
+  //   squircle power 4, the bend hugs the rim and the middle stays flat, so the glass reads as a crisp lens with a firm edge.
+  // It is not one of the four numbers (a ready-made look is only those four), so it is saved on its own (prefs.glassShape, app.js).
+  const SHAPES = { circle: 2, squircle: 4 };
+  const DEFAULT_SHAPE = 'circle';
+  const cleanShape = (s) => (typeof s === 'string' && Object.prototype.hasOwnProperty.call(SHAPES, s) ? s : DEFAULT_SHAPE);
+  // How much of the rim's pull is left at depth t (0 to 1). The graphics card does the same sum (glass-gpu.js, uCurve).
+  const bend = (shape, t) => {
+    const u = Math.min(1, Math.max(0, 1 - t));
+    return shape === 'squircle' ? (u * u) * (u * u) : u * u;
+  };
   const TARGETS = [
     '.tabs, .tab-ind, .seg, .btn, .pill-btn', // controls
     '.select, .text-in, .color-pick, .win-btn, .day, .ka-chip, .ka-key', // dropdowns, inputs, window buttons, small buttons
@@ -115,14 +129,14 @@
   const LENSES = '.range-lens, .tab-ind'; // clear lenses that are held and dragged: their rim reflects more (see RIM.lens)
   // The slider lens is different from the other lens: it is a clear drop you look through at the track, and the track runs through
   // its middle. To show the bar bending round the edge the rim has to pull from as far in as the middle (so the reach is the whole
-  // half-height, not 30%), with a wide bezel, and the frost is nearly off so the bar inside stays sharp. Its reflection is a thin,
+  // half-height, not 30%), with a wide bezel, and the frost is off (whatever the Blur setting) so the bar inside stays sharp. Its reflection is a thin,
   // soft line: the lens is clear, the edge only has to be seen.
   const SLIDER_LENS = '.range-lens';
   const SLIDER = {
     amount: 1.7, // times the person's Refraction setting
     reach: 0.36, // the strongest pull, as a share of the shorter side (a lens 44 px high: 22 px, the middle of it)
     bezel: 1.1, // times the person's Edge width setting
-    blur: 0.25, // times the person's Blur setting
+    blur: 0, // times the person's Blur setting: none. The held lens is clear glass whatever the Blur is set to (only the sub-pixel smoothing of the shift stays)
     rim: { gain: 1.15, lift: 0.04, floor: 0.16, width: 0.45 }, // like RIM.lens, softer
   };
   // `lens` is false (a plain surface), true (the tab highlight and other lenses) or 'slider' (the slider lens). Its reflection settings:
@@ -178,9 +192,15 @@
   }
   let on = saved.style === 'glass';
   let params = fromSaved(saved.glass);
+  let shape = cleanShape(saved.glassShape);
   // LIGHT glass paints a surface with one plain blur and a painted edge and builds no SVG filter. Realistic is light while Refraction
-  // is 0 (nothing to bend, see the header).
-  const isLight = () => params.amount === 0;
+  // is 0 (nothing to bend, see the header), and also while the window itself is frosted (Settings > Theme > Frosted window, js/frost.js
+  // puts .frost on <html>): Windows draws that desktop blur behind the whole window, outside the page, so the filters and the graphics
+  // card would have nothing but a flat tint to bend, and the graphics card paints an opaque backdrop that would hide the desktop. The
+  // glass then keeps its tint, plain blur and lit edge (glass-normal.css, glass-frost.css) and costs next to nothing.
+  const hasFrost = () => !!(root.classList && root.classList.contains && root.classList.contains('frost'));
+  let frostNow = hasFrost(); // js/frost.js runs before this file, so the first paint already knows; frost.js calls AulaGlass.syncFrost() after that
+  const isLight = () => params.amount === 0 || frostNow;
   const syncClass = () => root.classList.toggle('glass-normal', on && isLight()); // css/glass-normal.css (the light paint) reads it; Classic and a bending Realistic never carry it
 
   // Realistic is drawn by the graphics card: the renderer (js/glass-gpu.js) and what it may not take. It draws the surfaces that sit on the page; these bend HTML (the
@@ -261,8 +281,8 @@
   const dpr = () => Math.min(3, Math.max(1, window.devicePixelRatio || 1)); // sizes the smoothing blur (see smoothing())
   const FLAT = new Uint32Array(1); // one "still" pixel (128, 128, 128, opaque), written byte by byte so byte order never matters
   new Uint8Array(FLAT.buffer).set([128, 128, 128, 255]);
-  function mapUrl(w, h, r, bezel) {
-    const key = `${w}x${h}r${Math.round(r)}b${bezel}`;
+  function mapUrl(w, h, r, bezel, shape) {
+    const key = `${w}x${h}r${Math.round(r)}b${bezel}${shape === DEFAULT_SHAPE ? '' : 's' + shape}`; // the default shape keeps the old key
     if (maps.has(key)) return maps.get(key);
     trimMaps(); // panels have large maps and sizes change while the window is dragged
     const mw = Math.max(1, w);
@@ -298,7 +318,7 @@
         ny = Math.sign(cy);
       }
       const t = Math.max(depth, 0) / mb;
-      const mag = (1 - t) * (1 - t); // strongest on the rim, eases to nothing
+      const mag = bend(shape, t); // strongest on the rim, eases to nothing (how quickly: the shape of the edge)
       const i = (y * mw + x) * 4;
       px[i] = Math.round(127.5 - nx * mag * 127.5); // look from further in: the rim bends the picture inwards
       px[i + 1] = Math.round(127.5 - ny * mag * 127.5);
@@ -449,7 +469,7 @@
       `<feComposite in="rl" in2="${base}" operator="over" result="f"/>`
     );
   }
-  function makeFilter(id, w, h, r, bezel, blur, amount, ca, lens) {
+  function makeFilter(id, w, h, r, bezel, blur, amount, ca, lens, shape) {
     const s = amount * 2; // feDisplacementMap moves a pixel by scale * (value - 0.5)
     // A blur of 0 changes nothing, but the primitive would still be a pass over the whole surface, so with Blur at 0 (the Clear look)
     // the picture is used as it is and the later steps read it from there.
@@ -463,7 +483,7 @@
       body = frost; // nothing to bend: just the frost, no bending map at all (the rim below has a map of its own)
     } else {
       const soft = smoothing(blur);
-      const map = `<feImage href="${mapUrl(w, h, r, bezel)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/>`;
+      const map = `<feImage href="${mapUrl(w, h, r, bezel, shape)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/>`;
       post = soft ? `<feGaussianBlur in="f" stdDeviation="${soft.toFixed(2)}" edgeMode="duplicate"/>` : '';
       if (ca === 0) {
         body = frost + map + disp(1, 'o'); // no colour fringe: one shift
@@ -506,15 +526,15 @@
     const blur = slider ? Math.round(params.blur * SLIDER.blur * 100) / 100 : Math.round((params.blur + panelFrost(panel)) * 100) / 100;
     const { amount, ca } = rim(w, h, panel, slider);
     const kind = slider ? 'slider' : panel ? 'panel' : lens; // which reflection the filter ends with (see lensRim)
-    const key = `${w}x${h}r${Math.round(r)}b${bezel}|${blur}|${amount}|${ca}|${lens ? 'L' : ''}${slider ? 'S' : ''}${panel ? 'P' : ''}|${dpr()}`;
-    return { r, bezel, blur, amount, ca, kind, key };
+    const key = `${w}x${h}r${Math.round(r)}b${bezel}|${blur}|${amount}|${ca}|${lens ? 'L' : ''}${slider ? 'S' : ''}${panel ? 'P' : ''}${shape === DEFAULT_SHAPE ? '' : '~' + shape}|${dpr()}`; // the default shape keeps the old key
+    return { r, bezel, blur, amount, ca, kind, shape, key };
   }
   // The filter for a description, built if it does not exist yet (it starts with nobody using it).
   function ensure(w, h, d) {
     let f = filters.get(d.key);
     if (!f) {
       const id = `ag-${++seq}`;
-      const node = makeFilter(id, w, h, d.r, d.bezel, d.blur, d.amount, d.ca, d.kind);
+      const node = makeFilter(id, w, h, d.r, d.bezel, d.blur, d.amount, d.ca, d.kind, d.shape);
       if (pending) pending.push(node);
       else defs.append(node);
       f = { id, node, refs: 0, key: d.key };
@@ -1059,7 +1079,7 @@
     drop(el);
     el.style.removeProperty('--ag-filter');
     el.classList.add(panel ? 'ag-panel' : 'ag', 'ag-gpu');
-    gpu.set(el, { w, h, r: d.r, bezel: d.bezel, blur: d.blur, amount: d.amount, ca: d.ca, panel, rimW: spec.width, pull: spec.pull, rimGain: rr.gain, rimLift: rr.lift, rimFloor: rr.floor, rimSat: RIM.sat });
+    gpu.set(el, { w, h, r: d.r, bezel: d.bezel, curve: SHAPES[d.shape], blur: d.blur, amount: d.amount, ca: d.ca, panel, rimW: spec.width, pull: spec.pull, rimGain: rr.gain, rimLift: rr.lift, rimFloor: rr.floor, rimSat: RIM.sat });
   }
   function paint(el, w, h, radius) {
     if (gpuTakes(el)) return paintGpu(el, w, h, radius);
@@ -1239,6 +1259,11 @@
     clean,
     fromSaved,
     presetOf,
+    SHAPES,
+    DEFAULT_SHAPE,
+    cleanShape,
+    bend,
+    shape: () => shape,
     isLight,
     rim,
     rimSpec,
@@ -1256,6 +1281,23 @@
       syncClass();
       if (on) start();
       else release();
+    },
+    // The window was frosted or made solid again (js/frost.js): the glass moves to or from the light paint, with its surfaces kept in place.
+    syncFrost() {
+      const now = hasFrost();
+      if (now === frostNow) return;
+      const wasLight = isLight();
+      frostNow = now;
+      syncClass();
+      if (on) moveTo(wasLight);
+    },
+    // The shape of the edge (circle or squircle). Anything else is the default. Light glass has no bend to shape, so only the choice is kept.
+    setShape(next) {
+      next = cleanShape(next);
+      if (next === shape) return;
+      shape = next;
+      maps.clear(); // the bending maps were drawn for the old shape
+      if (on && !isLight()) repaintAll();
     },
     setParams(p) {
       const next = clean({ ...params, ...p });

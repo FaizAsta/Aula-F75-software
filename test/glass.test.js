@@ -641,3 +641,23 @@ test('glass.css: the keyboard stage has no lighting glow in Liquid glass, and Cl
   assert.ok(/\.stage \{[^}]*radial-gradient\(52% 56% at 50% 56%, rgb\(var\(--glow\)/.test(app));
   assert.ok(/\.stage::before \{[^}]*radial-gradient\(40% 45% at 35% 45%/.test(app));
 });
+
+test('glass.css: the slider lens has the soft liquid glass shadow, a faint halo all the way round that grows when it is held', () => {
+  const css = src('css', 'glass.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const theme of ['html.glass .range-lens', 'html.glass[data-theme="light"] .range-lens']) {
+    const m = [...css.matchAll(new RegExp(theme.replace(/[.[\]"=]/g, '\\$&') + '\\s*\\{([^}]*)\\}', 'g'))].find((x) => x[1].includes('--lens-shade'));
+    assert.ok(m, `${theme}: no shadow variables`);
+    const rest = m[1].match(/--lens-shade:\s*([^;]*);/);
+    const held = m[1].match(/--lens-shade-held:\s*([^;]*);/);
+    assert.ok(rest && held, `${theme}: both shadows are set`);
+    // each layer: x y blur spread colour. A negative spread hides the shadow under the lens (the old hard drop): the halo must show round it
+    const layers = (s) => s.split(/,\s*(?=0 )/).map((l) => l.match(/^(-?[\d.]+)(?:px)? (-?[\d.]+)(?:px)? ([\d.]+)px(?: (-?[\d.]+)px)?/)).map((x) => ({ y: +x[2], blur: +x[3], spread: +(x[4] || 0) }));
+    const r = layers(rest[1]);
+    const h = layers(held[1]);
+    assert.equal(r.length, 2, `${theme}: a contact shade and a halo`);
+    for (const l of [...r, ...h]) assert.ok(l.spread >= 0, `${theme}: no layer may tuck under the lens`);
+    assert.ok(h[1].blur > r[1].blur && h[1].y > r[1].y, `${theme}: held, the lens lifts and its halo grows softer and wider`);
+  }
+  assert.ok(/html\.glass \.range-lens\.ag\s*\{[^}]*box-shadow:\s*var\(--ag-rim\),\s*var\(--lens-shade\)/.test(css), 'the resting lens wears it');
+  assert.ok(/html\.glass \.range-lens\.ag\.held\s*\{[^}]*box-shadow:\s*var\(--ag-rim\),\s*var\(--lens-shade-held\)/.test(css), 'the held lens wears it');
+});

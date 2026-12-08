@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, ipcMain, session, Notification, dialog, powerMonitor, net, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, ipcMain, session, Notification, dialog, powerMonitor, net, shell, desktopCapturer } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -19,18 +19,16 @@ const captureFmt = require('./src/js/capture-format.js');
 const { createStore } = require('./capture-store');
 const { createOfficialDriver } = require('./official-driver');
 
-// USB IDs the app is allowed to open through WebHID, plus any HID device whose name says AULA, F75 (which includes the F75 Pro) or F87.
-const KNOWN_IDS = [
-  [0x3554, 0xfa09], // F75 2.4G dongle
-  [0x258a, 0x010c], // F75, F75 Pro and F87 over USB-C (same ids, same protocol)
-  [0x0c45, 0x800a], // other AULA keyboards over USB-C, different protocol (detected only)
-  [0x05ac, 0x024f], // other AULA 2.4G dongle, different protocol (detected only)
-  [0x38a6, 0x2729], // F75 HE (Hall effect) over USB-C: the HFD protocol, driven by he.js
-  [0x0c45, 0xfefe], // 2.4G receiver of the F75 HE, MINI 60 HE Pro and MINI 68 HE Pro (told apart by name and by the keyboard's own reply)
-];
+// The keyboards the app is allowed to open through WebHID are the ones in the table of src/js/protocol.js (the same table the page uses, so
+// the two can never disagree), plus the ones the person added in custom-devices.json (see below), plus any HID device whose name says
+// AULA, F75 (which includes the F75 Pro) or F87.
+const Protocol = require('./src/js/protocol.js');
 const NAME_RE = /aula|f75|f87/i;
-const isAulaHid = (d) =>
-  !!d && (KNOWN_IDS.some(([v, p]) => d.vendorId === v && d.productId === p) || NAME_RE.test(d.name || d.productName || ''));
+const isAulaHid = (d) => {
+  if (!d) return false;
+  syncCustomDevices();
+  return !!Protocol.deviceFor(d.vendorId, d.productId) || NAME_RE.test(d.name || d.productName || '');
+};
 
 const ICON = path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 const TRAY_ICON = path.join(__dirname, 'assets', 'tray.png');
@@ -57,31 +55,56 @@ let quitting = false;
 const FROST_OK = process.platform === 'win32' && (Number(String(os.release()).split('.')[2]) || 0) >= 22621;
 const FROST_PICTURE_KEYS = ['aula.bg', 'aula.bgPreset', 'aula.bgVideo']; // the page's saved picture, preset and video, in the remembered data
 
-// What the page will want when it starts, read from the remembered data: the "Frosted window" switch (Settings > Theme,
-// on unless turned off) and no background picture. The page confirms or corrects it once it has loaded.
+// What the page will want when it starts, read from the remembered data: the "Frosted window" switch (Settings > Theme) and no
+// background picture. Classic: on unless turned off (prefs.frost). Liquid glass: off unless turned on (prefs.glassFrost), a look of
+// its own. The page confirms or corrects it once it has loaded.
 function frostWanted() {
   const mem = loadMemory();
-  let allowed = true;
+  let prefs = {};
   try {
-    allowed = JSON.parse(mem['aula.prefs'] || '{}').frost !== false;
+    prefs = JSON.parse(mem['aula.prefs'] || '{}') || {};
   } catch (_) {
-    allowed = true;
+    prefs = {};
   }
-  let glass = false; // the Liquid glass style paints its own backdrop, so the window stays solid
-  try {
-    glass = JSON.parse(mem['aula.prefs'] || '{}').style === 'glass';
-  } catch (_) {
-    glass = false;
-  }
-  return FROST_OK && allowed && !glass && !FROST_PICTURE_KEYS.some((k) => !!mem[k]);
+  const allowed = prefs.style === 'glass' ? prefs.glassFrost === true : prefs.frost !== false;
+  return FROST_OK && allowed && !FROST_PICTURE_KEYS.some((k) => !!mem[k]);
 }
 
 // ------------------------------------------------------------------ settings
 
 // captureOn / capturePassive: the traffic recorder (see "traffic recorder" below). On unless the person turns it off.
-const DEFAULTS = { closeToTray: true, openAtLogin: false, startMinimized: false, autoUpdate: true, captureOn: true, capturePassive: true };
+// betaUpdates: "Get beta updates" in Settings. Off unless the person switches it on: then pre-releases are offered like any update.
+const DEFAULTS = { closeToTray: true, openAtLogin: false, startMinimized: false, autoUpdate: true, betaUpdates: false, captureOn: true, capturePassive: true };
 let settings = { ...DEFAULTS };
 const settingsFile = () => path.join(app.getPath('userData'), 'host-settings.json');
+
+// Keyboards added by hand: custom-devices.json in the app's data folder (see parseCustomDevices in src/js/protocol.js for the format).
+// Read again whenever the file changes, so adding a keyboard needs no restart.
+const customDevicesFile = () => path.join(app.getPath('userData'), 'custom-devices.json');
+let customState = { stamp: null, devices: [], problems: [] };
+function syncCustomDevices() {
+  let stamp = 'none';
+  try {
+    const st = fs.statSync(customDevicesFile());
+    stamp = `${st.mtimeMs}:${st.size}`;
+  } catch (_) {
+    /* no file: nothing was added */
+  }
+  if (stamp === customState.stamp) return customState;
+  Protocol.clearCustomDevices();
+  let parsed = { devices: [], problems: [] };
+  if (stamp !== 'none') {
+    try {
+      parsed = Protocol.parseCustomDevices(fs.readFileSync(customDevicesFile(), 'utf8'));
+    } catch (err) {
+      parsed = { devices: [], problems: [`Could not read the file: ${err.message}`] };
+    }
+  }
+  Protocol.addDevices(parsed.devices);
+  customState = { stamp, devices: parsed.devices, problems: parsed.problems };
+  if (parsed.devices.length || parsed.problems.length) hostNote(`custom devices: ${parsed.devices.length} added${parsed.problems.length ? `, ${parsed.problems.length} refused` : ''}`);
+  return customState;
+}
 
 function loadSettings() {
   try {
@@ -466,10 +489,42 @@ const nowPlaying = createNowPlaying({
 
 // ---------------------------------------------------------------- HID access
 
+// Music rhythm (src/js/music-fx.js) listens to sound. That is allowed for this app's own window only, and only for sound: a request
+// that also asks for the camera is refused. Nothing else is granted besides the keyboard (HID).
+const isOwnPage = (wc) => !!win && !win.isDestroyed() && !!wc && wc === win.webContents;
+const soundOnlyCheck = (details) => !!details && details.mediaType === 'audio';
+const soundOnlyRequest = (details) => !!details && Array.isArray(details.mediaTypes) && details.mediaTypes.length > 0 && details.mediaTypes.every((t) => t === 'audio');
+
+// Electron 45 asks for screen capture (how "System sound" is read) as its own permission, `display-capture`. Windows only.
+const loopbackOk = (wc, permission) => permission === 'display-capture' && process.platform === 'win32' && isOwnPage(wc);
+
 function setupHidPermissions() {
   const ses = session.defaultSession;
-  ses.setPermissionCheckHandler((_wc, permission) => permission === 'hid');
-  ses.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'hid'));
+  ses.setPermissionCheckHandler((wc, permission, _origin, details) => permission === 'hid' || loopbackOk(wc, permission) || (permission === 'media' && isOwnPage(wc) && soundOnlyCheck(details)));
+  ses.setPermissionRequestHandler((wc, permission, cb, details) => cb(permission === 'hid' || loopbackOk(wc, permission) || (permission === 'media' && isOwnPage(wc) && soundOnlyRequest(details))));
+  // "System sound" for Music rhythm: the page asks for screen sharing with sound; it gets the loopback of what the computer plays
+  // (Windows only) and throws the picture track away at once. Any other window, or any other system, is refused.
+  if (typeof ses.setDisplayMediaRequestHandler === 'function') {
+    ses.setDisplayMediaRequestHandler(
+      (request, callback) => {
+        const refuse = () => {
+          try {
+            callback({});
+          } catch (_) {
+            /* the request is already gone */
+          }
+        };
+        const frame = request && request.frame;
+        if (process.platform !== 'win32' || !frame || !win || win.isDestroyed() || frame !== win.webContents.mainFrame) return refuse();
+        if (!desktopCapturer || typeof desktopCapturer.getSources !== 'function') return refuse();
+        desktopCapturer
+          .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+          .then((sources) => (sources && sources.length ? callback({ video: sources[0], audio: 'loopback' }) : refuse()))
+          .catch(refuse);
+      },
+      { useSystemPicker: false }
+    );
+  }
   ses.setDevicePermissionHandler((details) => details.deviceType === 'hid' && isAulaHid(details.device));
   ses.on('select-hid-device', (event, details, callback) => {
     event.preventDefault();
@@ -495,8 +550,9 @@ function watchPower() {
 
 // ------------------------------------------------------------------- updates
 // Asks GitHub for the latest release of the repository named in package.json ("aulaControl.updateRepo"). When it is newer
-// than this version the page shows the update dialog. Only stable releases are ever offered: a pre-release (beta) never shows an
-// update icon or popup, not even to someone who runs a beta, who is still offered the final release (see updater.js). The installed Windows build downloads the installer and runs it;
+// than this version the page shows the update dialog. Only stable releases are offered unless the person switched on "Get beta
+// updates" (settings.betaUpdates, off by default): without it a pre-release (beta) never shows an update icon or popup, not even
+// to someone who runs a beta, who is still offered the final release (see updater.js). The installed Windows build downloads the installer and runs it;
 // the portable file and other systems open the release page instead, because a running file cannot replace itself.
 
 const UPDATE_REPO = updater.parseRepo(pkg.aulaControl && pkg.aulaControl.updateRepo);
@@ -512,7 +568,7 @@ const publicInfo = (i) => ({ version: i.version, current: i.current, notes: i.no
 
 async function checkUpdates(manual) {
   if (!UPDATE_REPO) return { status: 'off' };
-  const r = await updater.checkForUpdate({ repo: UPDATE_REPO, current: app.getVersion(), installable: CAN_INSTALL, fetch: net.fetch.bind(net) });
+  const r = await updater.checkForUpdate({ repo: UPDATE_REPO, current: app.getVersion(), installable: CAN_INSTALL, beta: !!settings.betaUpdates, fetch: net.fetch.bind(net) });
   if (r.status === 'error') return r;
   if (r.status === 'current') {
     update.info = null;
@@ -535,6 +591,19 @@ async function checkUpdates(manual) {
 
 function autoCheckUpdates() {
   if (settings.autoUpdate) checkUpdates(false).catch(() => {});
+}
+
+/**
+ * "Get beta updates" was switched on or off in Settings: look again at once, so the person does not wait for the next
+ * check. A beta that was on offer goes away when betas are switched off, even if GitHub cannot be reached just now.
+ * The popup comes only when automatic checks are on; otherwise just the header icon is updated.
+ */
+function betaChoiceChanged() {
+  if (!settings.betaUpdates && update.info && update.info.prerelease) {
+    update.info = null;
+    sendUpdate('update:badge', null);
+  }
+  checkUpdates(!settings.autoUpdate).catch(() => {});
 }
 
 async function startUpdate() {
@@ -631,13 +700,31 @@ function bluetoothBattery(pattern) {
 function registerIpc() {
   ipcMain.handle('host:get-settings', () => publicSettings());
   ipcMain.handle('host:set-settings', (_e, patch) => {
-    const allowed = ['closeToTray', 'openAtLogin', 'startMinimized', 'autoUpdate'];
+    const allowed = ['closeToTray', 'openAtLogin', 'startMinimized', 'autoUpdate', 'betaUpdates'];
+    const betaBefore = !!settings.betaUpdates;
     for (const k of allowed) if (typeof patch?.[k] === 'boolean') settings[k] = patch[k];
     saveSettings();
     applyLoginItem();
+    if (!!settings.betaUpdates !== betaBefore) betaChoiceChanged();
     return publicSettings();
   });
   ipcMain.handle('host:version', () => app.getVersion());
+  // The keyboards added by hand (the page registers them in its own table) and the file they are read from.
+  ipcMain.handle('host:custom-devices', () => {
+    const c = syncCustomDevices();
+    return { devices: c.devices, problems: c.problems, file: customDevicesFile() };
+  });
+  // Opens custom-devices.json in the person's editor, creating an empty list first when there is none.
+  ipcMain.handle('host:open-custom-devices', async () => {
+    const file = customDevicesFile();
+    try {
+      if (!fs.existsSync(file)) fs.writeFileSync(file, '[\n]\n');
+      const err = await shell.openPath(file);
+      return { ok: !err, file, message: err || '' };
+    } catch (err) {
+      return { ok: false, file, message: err.message };
+    }
+  });
   // null: nothing to show. { retry: true }: GitHub could not be reached just now (the page asks again a little later).
   // Otherwise { version, blocks }: the release text of this version, as blocks the page draws.
   ipcMain.handle('host:whats-new', async () => {

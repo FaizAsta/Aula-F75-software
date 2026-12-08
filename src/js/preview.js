@@ -806,8 +806,10 @@
       const gap = u * A.GAP;
 
       // The light of each key: soft light on the plate, and the lit walls of its slot.
-      // `glow` (skins.js, only with `keepFace`) scales how strong that light is drawn: the F75 Max keeps the full 1, the F75 HE is set lower so its light is as easy to see as the F75's, not brighter.
-      const glowK = !flat && skin.cap.keepFace && skin.cap.glow > 0 ? skin.cap.glow : 1;
+      // `skirtLight` (skins.js, the F75 HE) draws extra light for white caps; `glow` scales how strong. Every other model, the F75 Max
+      // included, gets the F75's light.
+      const skirt = !flat && !!skin.cap.skirtLight;
+      const glowK = skirt && skin.cap.glow > 0 ? skin.cap.glow : 1;
       ctx.globalCompositeOperation = 'lighter';
       for (const k of L.KEYS) {
         const c = colors.get(k.led);
@@ -823,8 +825,7 @@
         // soft light on the plate around the cap
         const rad = u * (0.55 + k.w * 0.42) * (1 + tk * 0.35);
         const g = ctx.createRadialGradient(kx, ky, 0, kx, ky, rad);
-        const wall = !flat && !!skin.cap.keepFace; // light caps that nearly touch hide the plate: their light must show in the gaps and on their skirts (below)
-        const ga = Math.min(0.7, (flat ? 0.16 : wall ? 0.5 * glowK : sl.photo ? 0.2 : 0.38) * Math.min(1, strength)); // a rendered case shows the light more, so it gets less
+        const ga = Math.min(0.7, (flat ? 0.16 : skirt ? 0.5 * glowK : sl.photo ? 0.2 : 0.38) * Math.min(1, strength)); // a rendered case shows the light more, so it gets less
         g.addColorStop(0, rgbStr(hc, ga));
         g.addColorStop(1, rgbStr(hc, 0));
         ctx.fillStyle = g;
@@ -833,11 +834,11 @@
         if (sl.photo) {
           // On a real board the light only shows in the narrow gaps round each cap, and brightest along the front. So:
           // a gap-wide line that the caps cover except where they leave a gap, and a faint wide bloom behind it.
-          ctx.lineWidth = u * (wall ? 0.22 : 0.16);
-          ctx.strokeStyle = rgbStr(hc, wall ? Math.min(0.2, 0.14 * strength) * glowK : Math.min(0.05, 0.035 * strength));
+          ctx.lineWidth = u * (skirt ? 0.22 : 0.16);
+          ctx.strokeStyle = rgbStr(hc, skirt ? Math.min(0.2, 0.14 * strength) * glowK : Math.min(0.05, 0.035 * strength));
           ctx.stroke();
-          ctx.lineWidth = u * (wall ? 0.09 : 0.06);
-          ctx.strokeStyle = rgbStr(hc, wall ? Math.min(0.95, 0.15 + 0.8 * strength) * glowK : Math.min(0.28, 0.05 + 0.22 * strength));
+          ctx.lineWidth = u * (skirt ? 0.09 : 0.06);
+          ctx.strokeStyle = rgbStr(hc, skirt ? Math.min(0.95, 0.15 + 0.8 * strength) * glowK : Math.min(0.28, 0.05 + 0.22 * strength));
           ctx.stroke();
         } else {
           // the lit slot wall: a wide faint bloom and a thin bright core
@@ -979,7 +980,7 @@
           f0 = mixc(scale(f0, 0.5), mixc(lit, [255, 255, 255], 0.12), paint * 0.88);
           f1 = mixc(scale(f1, 0.5), lit, paint * 0.88);
         } else {
-          // A skin with `keepFace` (the F75 Max: white caps) keeps every cap its own colour: the light shows under and round the keys only.
+          // A skin with `keepFace` (the F75 Max, the F75 HE) keeps every cap its own colour: the light shows under and round the keys only.
           const keepFace = !!skin.cap.keepFace;
           const tintAmt = keepFace ? 0 : skin.cap.lit * Math.min(1, bright * 1.5);
           if (tintAmt > 0.004) {
@@ -1019,14 +1020,13 @@
             ctx.translate(gcx, gcy);
             ctx.scale(kw * 0.5, u * 0.17);
             const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-            const ek = skin.cap.keepFace ? glowK : 1;
-            gl.addColorStop(0, rgbStr(hc, 0.42 * edge * ek));
-            gl.addColorStop(0.55, rgbStr(hc, 0.15 * edge * ek));
+            gl.addColorStop(0, rgbStr(hc, 0.42 * edge * glowK));
+            gl.addColorStop(0.55, rgbStr(hc, 0.15 * edge * glowK));
             gl.addColorStop(1, rgbStr(hc, 0));
             ctx.fillStyle = gl;
             ctx.fillRect(-1, -1, 2, 2);
             ctx.restore();
-            if (skin.cap.keepFace && !flat) {
+            if (skirt) {
               // A light cap hides the plate and white cannot be brightened, so the light is shown where it really comes out: the front wall and
               // the sides of the cap (its skirt) take the key's colour, strongest at the bottom edge. The top of the cap is never touched.
               const wallTop = y + cg.fy + cg.fh;
