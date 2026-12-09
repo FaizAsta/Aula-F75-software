@@ -384,7 +384,8 @@ test('the Background panel shows your own picture or video as a recent tile (or,
   // both languages lost the removed strings and gained the same new ones
   for (const code of ['ru', 'ar']) {
     const d = read('src', 'js', `i18n-${code}.js`);
-    for (const gone of ['"Custom background"', '"Built-in pictures"', '"Remove"', 'Warning: a video']) assert.equal(d.includes(gone), false, `${code} no longer has ${gone}`);
+    // ("Remove" is not in this list any more: the Per-key > Colour > Image panel (image-paint-ui.js) has its own Remove button, so the word stays)
+    for (const gone of ['"Custom background"', '"Built-in pictures"', 'Warning: a video']) assert.equal(d.includes(gone), false, `${code} no longer has ${gone}`);
     for (const key of ['"Choose a background"', '"Your picture"', '"Your video"', '"Your GIF"', '"Remove from recent"', '"Could not open that picture."', '"That picture is gone."']) assert.ok(d.includes(key), `${code} has ${key}`);
   }
 });

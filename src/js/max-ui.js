@@ -524,7 +524,9 @@
           refs.swatches,
           refs.light.node,
           el('p', { class: 'hint', id: 'mxColourHint' })),
-        el('div', { class: 'field' }, el('div', { class: 'btn-row first' }, refs.applyL)));
+        el('div', { class: 'field', id: 'mxApplyField' }, el('div', { class: 'btn-row first' }, refs.applyL)));
+      // Music rhythm (music-fx.js) is one more card at the top of this column while it is chosen; the stock cards and Apply give way (music-fx.css)
+      if (window.AulaMusicFx && window.AulaMusicFx.attach) window.AulaMusicFx.attach(controlsGroup);
       // On the F75 Max each column stacks its own cards: the effects with the "Custom GIF" card under them, and the lighting controls with the
       // "Screen cover" card under them (max.css: mx-split-cover, mx-col). Every other keyboard has the two plain columns.
       const lighting = el('div', { id: 'mxLighting' },
@@ -832,6 +834,8 @@
      */
     function makePaint() {
       if (tab === 'perkey' || keysTab()) return (k) => max.keyColors.get(k.led) || null; // painting and key assignment always show the painted colours
+      const music = window.AulaMusicFx && window.AulaMusicFx.paint ? window.AulaMusicFx.paint() : null;
+      if (music) return music; // Music rhythm is running: the picture shows what it sends the keyboard
       const l = max.lighting;
       if (!max.present || l.mode === 0) return null;
       if (l.mode === 1 && !l.colorful) {
@@ -859,6 +863,7 @@
       return Number.isFinite(v) ? Math.min(1, Math.max(1 / n, v / n)) : 1;
     }
 
+    const musicLive = () => !!(window.AulaMusicFx && window.AulaMusicFx.paint && window.AulaMusicFx.paint());
     const NO_KEYS = new Set();
     /** The state the shared picture is drawn from (what app.js previewState() gives for the F75): this keyboard's lighting, as `paint`. */
     function previewState() {
@@ -872,7 +877,7 @@
         colors: null,
         legends: keys ? KUI.legends() : null,
         brightness: brightShare() * 4, // the picture's scale is 0..4 whatever the keyboard offers
-        dim: !stillPicture() && !perkey && !keys && (!max.present || max.lighting.mode === 0), // Live: dark while the lights are off. Picture shows what it has
+        dim: !stillPicture() && !perkey && !keys && !musicLive() && (!max.present || max.lighting.mode === 0), // Live: dark while the lights are off. Picture shows what it has
         selection: perkey ? sel : keys ? KUI.selection() : NO_KEYS,
         paint: makePaint(),
       };
@@ -1175,6 +1180,7 @@
         screenCard.stop();
         screenCard = null;
       }
+      if (window.AulaMusicFx && window.AulaMusicFx.detach) window.AulaMusicFx.detach(); // its card goes back to the F75 page, not away with this one
       root.textContent = '';
       if (refs.settings) refs.settings.remove(); // the keyboard's section of Settings > Keyboard goes with it
       for (const k of Object.keys(refs)) delete refs[k];

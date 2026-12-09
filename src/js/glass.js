@@ -51,7 +51,7 @@
   const host = window.aulaHost || null;
   const PREF_KEY = 'aula.prefs';
   const DEFAULTS = { blur: 2.5, bezel: 14, amount: 60, chroma: 0 }; // px, px, px, percent: the Default look (see PRESETS)
-  const LIMITS = { blur: [0, 12], bezel: [4, 28], amount: [0, 60], chroma: [0, 100] };
+  const LIMITS = { blur: [0, 12], bezel: [4, 28], amount: [0, 150], chroma: [0, 100] };
   // The ready-made looks in Settings > Theme > Liquid glass (the same four numbers the sliders set), in the order of the buttons. Default
   // is the default look: it is DEFAULTS, so nothing saved means Default. All three share its edge width (14) and its strongest bend
   // (Refraction at its top, 60); they differ only in Blur and Colour fringe. Clear: no frost at all and a colour fringe, so the picture
@@ -77,6 +77,36 @@
   const bend = (shape, t) => {
     const u = Math.min(1, Math.max(0, 1 - t));
     return shape === 'squircle' ? (u * u) * (u * u) : u * u;
+  };
+  // Transparency (Settings > Theme > Liquid glass > Customise > Transparency): how see-through the glass is. It works on the TINT, the colour wash every
+  // surface wears on top of the blur (the dark or white veil of a button, a card, a menu, a box):
+  //   0    fully solid glass: every tint is opaque, so nothing of the picture shows through (the lit edge, the shadows and the bend of the rim stay);
+  //   50   the tint the glass always had, so it is the default and nothing changes for anybody until they move it;
+  //   100  fully clear glass: no tint at all, only the blur, the bend and the lit edge are left.
+  // Like the edge shape it is not one of the four numbers (a ready-made look is only those four), so it is saved on its own (prefs.glassTransparency,
+  // app.js). It reaches the page as two numbers on <html> that css/glass.css reads in every tint:
+  //   --ag-tint   how much of the old tint is left: 1 from 0 to 50, then a straight line down to 0 at 100 (tintScale);
+  //   --ag-solid  how far the tint is pushed on to fully opaque: 1 at 0, a straight line down to 0 at 50, and 0 after that (solidScale).
+  // They are never both away from their resting values (1 and 0), which keeps each half of the slider a single straight line.
+  const DEFAULT_TRANSPARENCY = 50;
+  const TRANSPARENCY_LIMITS = [0, 100];
+  const cleanTransparency = (v) => {
+    const n = (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(+v) ? +v : DEFAULT_TRANSPARENCY; // a number or numeric text; [] and null would read as 0
+    return Math.min(TRANSPARENCY_LIMITS[1], Math.max(TRANSPARENCY_LIMITS[0], n));
+  };
+  // --ag-tint for a Transparency setting: 1 up to the default (50), then a straight line to 0 (100).
+  const tintScale = (t) => {
+    const c = cleanTransparency(t);
+    const half = DEFAULT_TRANSPARENCY;
+    const k = c <= half ? 1 : (TRANSPARENCY_LIMITS[1] - c) / (TRANSPARENCY_LIMITS[1] - half);
+    return Math.round(k * 1000) / 1000;
+  };
+  // --ag-solid for a Transparency setting: 1 at 0 (fully solid), a straight line to 0 at the default (50), and 0 from there on.
+  const solidScale = (t) => {
+    const c = cleanTransparency(t);
+    const half = DEFAULT_TRANSPARENCY;
+    const k = c >= half ? 0 : (half - c) / half;
+    return Math.round(k * 1000) / 1000;
   };
   const TARGETS = [
     '.tabs, .tab-ind, .seg, .btn, .pill-btn', // controls
@@ -134,7 +164,7 @@
   const SLIDER_LENS = '.range-lens';
   const SLIDER = {
     amount: 1.7, // times the person's Refraction setting
-    reach: 0.36, // the strongest pull, as a share of the shorter side (a lens 44 px high: 22 px, the middle of it)
+    reach: 0.36, // the strongest pull, as a share of the shorter side (a lens 40 px high: 14 px)
     bezel: 1.1, // times the person's Edge width setting
     blur: 0, // times the person's Blur setting: none. The held lens is clear glass whatever the Blur is set to (only the sub-pixel smoothing of the shift stays)
     rim: { gain: 1.15, lift: 0.04, floor: 0.16, width: 0.45 }, // like RIM.lens, softer
@@ -142,7 +172,7 @@
   // `lens` is false (a plain surface), true (the tab highlight and other lenses) or 'slider' (the slider lens). Its reflection settings:
   const lensRim = (lens) => (lens === 'slider' ? SLIDER.rim : lens === 'panel' ? PANEL_RIM : lens ? RIM.lens : null);
   const RANGES = 'input.range'; // sliders: the native thumb is hidden and a glass lens is drawn over it (see "sliders" below)
-  const THUMB = 42; // px, width of the native (invisible) thumb: the lens rests on it, so the travel stays the same
+  const THUMB = 48; // px, width of the native (invisible) thumb = the resting pill (css/glass.css --th): the lens rests on it, so the travel stays the same
   const PEEK_MS = 700; // how long the lens stays swollen after a key press or wheel nudge
   const JELLY_SPEED = 14; // px per frame of pointer speed at which the held lens stretches the most
   const GLIDE_HELD_MS = 25; // the slider lens follows the pointer with this time constant (a snug follow, no steps) ...
@@ -193,6 +223,7 @@
   let on = saved.style === 'glass';
   let params = fromSaved(saved.glass);
   let shape = cleanShape(saved.glassShape);
+  let transparency = cleanTransparency(saved.glassTransparency);
   // LIGHT glass paints a surface with one plain blur and a painted edge and builds no SVG filter. Realistic is light while Refraction
   // is 0 (nothing to bend, see the header), and also while the window itself is frosted (Settings > Theme > Frosted window, js/frost.js
   // puts .frost on <html>): Windows draws that desktop blur behind the whole window, outside the page, so the filters and the graphics
@@ -233,6 +264,20 @@
   }
   root.classList.toggle('glass', on);
   syncClass();
+  syncTint();
+
+  // The two tint numbers live on <html> while the glass is on (css/glass.css reads them as var(--ag-tint) and var(--ag-solid)); Classic never has them. It is
+  // plain CSS, so a change needs no repaint of the surfaces: the page just paints the new tint.
+  function syncTint() {
+    if (!root.style) return;
+    if (on) {
+      root.style.setProperty('--ag-tint', String(tintScale(transparency)));
+      root.style.setProperty('--ag-solid', String(solidScale(transparency)));
+    } else {
+      root.style.removeProperty('--ag-tint');
+      root.style.removeProperty('--ag-solid');
+    }
+  }
 
   // ---- Light glass (Realistic with Refraction 0): one blur for every surface. It is a variable on <html> that every glass rule reads as its backdrop filter (the
   // same variable Realistic sets per surface to a url(#filter)), so the stylesheet has a single path and the surfaces need no
@@ -279,6 +324,7 @@
     return scratch;
   }
   const dpr = () => Math.min(3, Math.max(1, window.devicePixelRatio || 1)); // sizes the smoothing blur (see smoothing())
+  const pxRatio = () => Math.max(1, window.devicePixelRatio || 1); // screen pixels per CSS px, as it is (1.25, 1.5 ...): the grid the slider lens is snapped to
   const FLAT = new Uint32Array(1); // one "still" pixel (128, 128, 128, opaque), written byte by byte so byte order never matters
   new Uint8Array(FLAT.buffer).set([128, 128, 128, 255]);
   function mapUrl(w, h, r, bezel, shape) {
@@ -677,10 +723,21 @@
     let glideT = 0;
     let sig = ''; // what the style watcher last saw (see below)
     const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    // The lens and the end of the filled bar are placed on the screen's own pixel grid (a multiple of 1 / devicePixelRatio), both from
+    // the same snapped number. The refraction filter picks whole pixels, so a lens that sits between two pixels (or a bar that ends on
+    // one pixel while the lens is on another) makes it pick different pixels every frame: the bent track crawls and shimmers while it
+    // moves. On the grid, the picture inside the lens is the same one at every position and simply travels with it, like a decal. The
+    // glide underneath stays smooth (vis is not rounded); only what is drawn is. Nothing is written while the snapped place has not
+    // changed, so a slow drag does not repaint the bar and re-run the filter for a frame that looks the same.
+    let drawn = NaN; // the snapped distance from the start of the track that is on screen now
     const paint = () => {
       if (!geo) return;
-      lens.style.setProperty('--lx', `${geo.left + THUMB / 2 + geo.span * vis}px`);
-      rng.style.setProperty('--vf', vis.toFixed(4)); // css/glass.css fills the track up to here instead of up to --pf
+      const d = pxRatio();
+      const at = Math.round(geo.span * vis * d) / d; // px from the start of the track, on the pixel grid
+      if (at === drawn) return;
+      drawn = at;
+      lens.style.setProperty('--lx', `${geo.left + THUMB / 2 + at + (geo.snap || 0)}px`);
+      rng.style.setProperty('--vf', (geo.span > 0 ? at / geo.span : vis).toFixed(5)); // css/glass.css fills the track up to here instead of up to --pf
     };
     // One step of the glide: exponential easing by elapsed time (so a slow machine glides at the same pace). It follows the pointer
     // closely while held and takes its time to settle into a step afterwards.
@@ -690,12 +747,22 @@
       const goal = cont != null ? cont : target;
       const dt = Math.min(100, glideT ? now - glideT : 16.7);
       glideT = now;
+      const before = vis;
       vis += (goal - vis) * (1 - Math.exp(-dt / (cont != null ? GLIDE_HELD_MS : GLIDE_MS)));
       if (Math.abs(goal - vis) < 0.0004) {
         vis = goal;
         glideT = 0;
       } else glide = requestAnimationFrame(stepGlide);
       paint();
+      // The drop stretches with how fast the lens is really drawn moving (px per 16.7 ms), which is already smooth. The pointer's own
+      // steps are not: a mouse reports unevenly, so the stretch used to flicker from one frame to the next.
+      if (cont != null && geo) {
+        const px = ((vis - before) * geo.span * 16.7) / Math.max(1, dt);
+        if (Math.abs(px) > 0.02) {
+          kick = Math.max(-60, Math.min(60, px));
+          if (!jelly) jelly = requestAnimationFrame(jellyStep);
+        }
+      }
     };
     const go = () => {
       if (!geo) return;
@@ -713,7 +780,10 @@
       const min = rng.min === '' ? 0 : +rng.min;
       const max = rng.max === '' ? 100 : +rng.max;
       const pf = max > min ? Math.min(1, Math.max(0, (+rng.value - min) / (max - min))) : 0;
-      return { left: rng.offsetLeft, span: w - THUMB, y: rng.offsetTop + rng.offsetHeight / 2, pf };
+      // `snap` (CSS px, under half a screen pixel) moves the middle of the thumb, on the screen, onto the pixel grid
+      const d = pxRatio();
+      const mid = rng.getBoundingClientRect().left + THUMB / 2;
+      return { left: rng.offsetLeft, span: w - THUMB, y: rng.offsetTop + rng.offsetHeight / 2, pf, snap: Math.round(mid * d) / d - mid };
     };
     const apply = (m) => {
       if (!m) {
@@ -722,6 +792,7 @@
       }
       const fresh = !geo;
       geo = m;
+      drawn = NaN; // the grid may have moved (resize, zoom, another screen): write the place again
       target = m.pf;
       lens.style.setProperty('--ly', `${m.y}px`);
       lens.style.setProperty('--lp', String(m.pf));
@@ -744,22 +815,26 @@
     // The held lens is a drop of liquid: dragged fast it stretches (css/glass.css reads --lv, -1 to 1: the smoothed pointer speed,
     // signed by direction), then settles back. Only a scale is applied, never a change of shape, so the filter built for the lens stays exact. `kick` is the latest move, `vel` follows it with a lag, and a frame loop runs only while either moves.
     // Speeds are in px per 16.7 ms (one frame at 60 Hz) and the easing is by elapsed time, so a slow machine eases at the same pace.
-    let lastX = 0;
-    let lastT = 0;
     let kick = 0;
     let vel = 0;
     let jelly = 0;
     let stepT = 0;
+    let lastLv = '';
     const jellyStep = (now) => {
       jelly = 0;
       const dt = Math.min(100, stepT ? now - stepT : 16.7) / 16.7; // frames since the last step
       stepT = now;
       vel += (kick - vel) * (1 - Math.pow(0.7, dt));
       kick *= Math.pow(0.8, dt);
-      lens.style.setProperty('--lv', Math.max(-1, Math.min(1, vel / JELLY_SPEED)).toFixed(3));
+      const lv = Math.max(-1, Math.min(1, vel / JELLY_SPEED)).toFixed(3);
+      if (lv !== lastLv) {
+        lastLv = lv;
+        lens.style.setProperty('--lv', lv);
+      }
       if (Math.abs(vel) > 0.02 || Math.abs(kick) > 0.02) jelly = requestAnimationFrame(jellyStep);
       else {
         vel = kick = stepT = 0;
+        lastLv = '';
         lens.style.removeProperty('--lv');
       }
     };
@@ -769,12 +844,6 @@
         cont = contFrom(e.clientX); // the lens follows the pointer, not the step the value has snapped to
         go();
       }
-      const t = e.timeStamp || 0;
-      const frames = Math.max(0.5, lastT ? (t - lastT) / 16.7 : 1); // a burst of events is fast, not many separate nudges
-      kick = Math.max(-60, Math.min(60, (e.clientX - lastX) / frames));
-      lastX = e.clientX;
-      lastT = t;
-      if (!jelly) jelly = requestAnimationFrame(jellyStep);
     };
     const letGo = () => {
       hold(false);
@@ -791,14 +860,12 @@
       if (rng.disabled || (e.button != null && e.button > 0)) return;
       clearTimeout(peek);
       hold(true);
-      lastX = e.clientX || 0;
-      lastT = e.timeStamp || 0;
       // Like the native slider: picked up on the thumb, it keeps the distance between the pointer and the thumb's middle; a press on
       // the track puts the middle of the thumb under the pointer.
       const r = rng.getBoundingClientRect();
       const k = rng.offsetWidth ? r.width / rng.offsetWidth : 1;
       const mid = r.left + (THUMB * k) / 2 + (r.width - THUMB * k) * target;
-      const onThumb = Math.abs(e.clientX - mid) <= (THUMB * k) / 2 && Math.abs(e.clientY - (r.top + r.height / 2)) <= 14 * k;
+      const onThumb = Math.abs(e.clientX - mid) <= (THUMB * k) / 2 && Math.abs(e.clientY - (r.top + r.height / 2)) <= 13 * k;
       grab = onThumb ? e.clientX - mid : 0;
       cont = contFrom(e.clientX);
       go();
@@ -1264,6 +1331,12 @@
     cleanShape,
     bend,
     shape: () => shape,
+    DEFAULT_TRANSPARENCY,
+    TRANSPARENCY_LIMITS,
+    cleanTransparency,
+    solidScale,
+    tintScale,
+    transparency: () => transparency,
     isLight,
     rim,
     rimSpec,
@@ -1279,6 +1352,7 @@
       on = next;
       root.classList.toggle('glass', on);
       syncClass();
+      syncTint();
       if (on) start();
       else release();
     },
@@ -1298,6 +1372,13 @@
       shape = next;
       maps.clear(); // the bending maps were drawn for the old shape
       if (on && !isLight()) repaintAll();
+    },
+    // How see-through the tint is (0 to 100, 50 as it always was). Anything else is the default. Plain CSS: nothing is repainted.
+    setTransparency(next) {
+      next = cleanTransparency(next);
+      if (next === transparency) return;
+      transparency = next;
+      syncTint();
     },
     setParams(p) {
       const next = clean({ ...params, ...p });

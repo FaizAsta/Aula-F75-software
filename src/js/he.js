@@ -736,6 +736,7 @@
       this.softPartial = softPartial; // false: every Snake picture writes the whole table (the slow way, kept for a keyboard that refuses pages)
       this.softAck = false; // the person has read what the Snake does to the keyboard and said go on
       this._soft = null; // the Snake that is running: { light, t0, minMs, frames, fails, prev, via }
+      this._live = null; // the live stream that is running (Music rhythm, see liveStart): { ready, prev, snapshot, frames, fails, partial, checked }
       this.cable = null;
       this.dongle = null;
       this.battery = { percent: null, charging: false, at: 0 };
@@ -841,6 +842,7 @@
 
     async disconnect() {
       this._stopSoft();
+      this._stopLive();
       if (this.demo) return this.leaveDemo();
       for (const kind of ['cable', 'dongle']) {
         const link = this[kind];
@@ -860,6 +862,7 @@
     async enterDemo() {
       if (this.demo) return true;
       this._stopSoft();
+      this._stopLive();
       for (const kind of ['cable', 'dongle']) {
         if (this[kind]) await this[kind].close();
         this[kind] = null;
@@ -1060,6 +1063,7 @@
         // While the Snake runs the keyboard shows per-key colours that this app is writing: reading them back would only replace
         // the colours the person painted with a frame of the snake.
         if (this._soft) return { via: link.kind, confirmed: true, note: 'The Snake is running, so the keyboard was not read.' };
+        if (this._live) return { via: link.kind, confirmed: true, note: 'Music rhythm is running, so the keyboard was not read.' };
         const light = parseLighting(await link.read(CMD.GET_LIGHT, LIGHT_SIZE));
         let note = `The keyboard answered over ${link.kind === 'cable' ? 'USB-C' : '2.4G'}.`;
         if (light) {
@@ -1137,6 +1141,7 @@
     }
 
     applyLighting() {
+      this._stopLive();
       if (isSoft(this.lighting.mode)) return this._startSoft();
       this._stopSoft(); // the keyboard is about to be given one of its own effects: this app stops drawing
       return this._run('lighting', async () => {
@@ -1149,6 +1154,7 @@
 
     applyKeyColors() {
       this._stopSoft();
+      this._stopLive();
       return this._run('per-key colours', async () => {
         const link = await this._writer();
         const base = await this._lightBase(link);
@@ -1171,6 +1177,7 @@
      */
     factoryReset() {
       this._stopSoft();
+      this._stopLive();
       const before = { lighting: this.lighting, keyColors: this.keyColors };
       const lighting = { ...DEFAULT_LIGHTING, rgb: DEFAULT_LIGHTING.rgb.slice() };
       const job = this._run('reset', async () => {
@@ -1222,6 +1229,7 @@
      */
     _startSoft() {
       this._stopSoft();
+      this._stopLive();
       const soft = { light: { ...this.lighting, rgb: this.lighting.rgb.slice() }, t0: 0, minMs: 0, frames: 0, fails: 0, prev: null, path: snakePath(), partial: this.softPartial, checked: false };
       this._soft = soft;
       this._emit('animation');
@@ -1305,6 +1313,128 @@
         const left = wait - (Date.now() - started);
         if (left > 0) await sleep(left);
       }
+    }
+
+    // ------------------------------------------------------------ a live stream drawn by this app (Music rhythm)
+
+    /** 'keys' while a live stream is writing key colours to the keyboard, else null. */
+    get liveKind() {
+      return this._live ? 'keys' : null;
+    }
+
+    /** True when the person has said go on to a stream of key colours (the Snake's answer counts: it is the same thing). */
+    get liveAck() {
+      return this.softAck;
+    }
+
+    /** Ends the stream after the write in flight. Nothing is sent: whatever the caller applies next is. */
+    _stopLive() {
+      if (!this._live) return;
+      this._live = null;
+      this._emit('animation');
+    }
+
+    /**
+     * Starts a live stream of key colours (js/music-fx.js). The keyboard's own lighting and key table are read first, because the stream
+     * takes both over (the keyboard is put in its per-key mode and the table holds the stream's pictures); liveStop() writes them back.
+     * Frames go out through liveFrame(), a page at a time like the Snake's. Resolves { ok, error?, note? }.
+     */
+    liveStart() {
+      this._stopSoft();
+      this._stopLive();
+      const live = { ready: false, prev: null, snapshot: null, frames: 0, fails: 0, partial: this.softPartial, checked: false };
+      this._live = live;
+      this._emit('animation');
+      const first = this._run('music', async () => {
+        if (this._live !== live) return { via: this.link, confirmed: false, note: 'Stopped before it started.' };
+        const link = await this._writer();
+        const base = await this._lightBase(link);
+        let keys = null;
+        try {
+          keys = await link.read(CMD.GET_KEYS, KEYS_READ);
+        } catch (_) {
+          keys = null; // not read: the person's key colours cannot be put back, the lighting still can
+        }
+        live.snapshot = { light: base, keys };
+        await link.write(CMD.SET_LIGHT, lightingPayload(this.lighting, CUSTOM, base));
+        const table = keyTable(new Map());
+        await link.write(CMD.SET_KEYS, table);
+        live.prev = table;
+        live.ready = true;
+        return { via: link.kind, confirmed: true, note: 'Music rhythm is running. It is drawn by this app: it stops with Stop, or when another effect is applied.' };
+      });
+      first.then((res) => {
+        if (this._live === live && !res.ok) this._stopLive();
+      });
+      return first;
+    }
+
+    /**
+     * One picture: `colors` maps a key index to [r, g, b]. Only the pages of the table that changed are written. A picture equal to the
+     * one on the keyboard is not sent. A picture that fails makes the next one a whole table, so no page can stay behind. Resolves
+     * { ok, skipped?, error? }; it never throws.
+     */
+    liveFrame(colors) {
+      const live = this._live;
+      if (!live || !live.ready) return Promise.resolve({ ok: false, skipped: true, error: 'Music rhythm is not running.' });
+      const table = keyTable(colors);
+      if (live.prev && sameBytes(table, live.prev)) return Promise.resolve({ ok: true, skipped: true });
+      const prev = live.prev;
+      return this._run('music', async () => {
+        if (this._live !== live) return { skipped: true }; // ended while this waited in the queue
+        const link = await this._writer();
+        if (live.partial && prev) {
+          const sent = await link.patch(CMD.SET_KEYS, table, prev);
+          if (!live.checked) {
+            live.checked = true;
+            if (!pagesHeld(await link.read(CMD.GET_KEYS, KEYS_READ), table, sent, link.size)) {
+              live.partial = false; // this keyboard did not keep the pages: whole tables from here on
+              await link.write(CMD.SET_KEYS, table);
+            }
+          }
+        } else await link.write(CMD.SET_KEYS, table);
+        return { via: link.kind, confirmed: true };
+      }, true, true).then((res) => {
+        if (this._live === live) {
+          if (res.ok) {
+            if (!res.skipped) {
+              live.prev = table;
+              live.frames++;
+            }
+            live.fails = 0;
+          } else {
+            live.prev = null; // what the keyboard holds is not known any more: the next picture is a whole table
+            live.fails++;
+          }
+        }
+        return res;
+      });
+    }
+
+    /**
+     * Ends the stream. With `restore` the keyboard gets back the lighting and the key colours it had when the stream started. The write
+     * that was in flight finishes first (the queue), so nothing of the stream lands after the restore. Resolves { ok, error? }.
+     */
+    liveStop({ restore = true } = {}) {
+      const live = this._live;
+      if (live) {
+        this._live = null;
+        this._emit('animation');
+      }
+      if (!live || !restore || !live.snapshot || !this.present) return Promise.resolve({ ok: true, skipped: true });
+      return this._run('music', async () => {
+        const link = await this._writer();
+        const { light, keys } = live.snapshot;
+        if (keys) {
+          const t = new Uint8Array(KEYS_SIZE);
+          t.set(keys.subarray(0, KEYS_SIZE));
+          for (let i = Math.floor(keys.length / 4); i < LED_COUNT; i++) t[i * 4] = i; // the two records the app does not read back are plain indexes
+          await link.write(CMD.SET_KEYS, t);
+        }
+        const was = parseLighting(light);
+        await link.write(CMD.SET_LIGHT, was ? lightingPayload(was, was.mode, light) : lightingPayload(this.lighting, this.lighting.mode, null));
+        return { via: link.kind, confirmed: true, note: 'The keyboard has its own lighting back.' };
+      });
     }
 
     /** The battery level through the 2.4G dongle (the USB-C link has no battery report). */

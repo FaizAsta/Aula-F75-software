@@ -112,7 +112,7 @@ test('glass.js: the graphics card gets the shape as the power of the fall-off', 
   const gpu = src('js', 'glass-gpu.js');
   assert.ok(gpu.includes('uniform float uCurve;'));
   assert.ok(/gl\.uniform1f\(U\('uCurve'\), d\.curve \|\| 2\)/.test(gpu), 'no curve given: the old square');
-  // the bend, the stretch (which picks the sharpness of the rim) and the bevel all follow the same curve
+  // the bend, the stretch (which picks how wide a blur the rim reads) and the bevel all follow the same curve
   assert.ok(gpu.includes('float mag = t < 1.0 ? fall(1.0 - t) : 0.0;'));
   assert.ok(gpu.includes('uAmount * dfall(1.0 - min(t, 1.0)) / uBezel'));
   assert.ok(gpu.includes('float slope = uAmount * dfall(1.0 - t) / uBezel;'));

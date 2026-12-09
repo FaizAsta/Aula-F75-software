@@ -116,9 +116,13 @@ test('glass-gpu.js: asks for WebGL2, tells glass.js when it cannot go on, and ha
   assert.ok(/SecurityError|texImage2D/.test(js));
 });
 
-test('glass-gpu.js: the lens edge is read from the picture itself (crisp), the frost is a half-float blur and the colour fringe is five shifts', () => {
+test('glass-gpu.js: the lens edge is as frosted as the box, the frost is a half-float blur and the colour fringe is five shifts', () => {
   const js = src('js', 'glass-gpu.js');
-  assert.ok(/uniform sampler2D uRaw/.test(js) && /textureLod\(uRaw/.test(js), 'the rim reads the real picture');
+  // the lens squeezes the picture at the rim, which makes the frost look finer there: the rim reads wider blurs where it squeezes (never the sharp picture)
+  assert.ok(/uniform sampler2D uTexM/.test(js) && /uniform sampler2D uTexW/.test(js), 'two wider blurred copies for the rim');
+  assert.ok(/vec3 frostBent\(vec2 p, float g\)/.test(js) && /readFrost\(uTexM, uCubicM, p\)/.test(js) && /readFrost\(uTexW, uCubicW, p\)/.test(js), 'the rim blends them by the squeeze');
+  assert.ok(/blurTexture\(b \* RIM_MID\)/.test(js) && /blurTexture\(b \* RIM_WIDE\)/.test(js), 'the wider copies are made from the surface\'s own blur');
+  assert.ok(!/uRaw|rawAt|uSharp|RIM_SHARP|RIM_FROST/.test(js), 'the rim no longer fades the frost out to the picture\'s own pixels');
   assert.ok(/RGBA16F/.test(js) && /checkFramebufferStatus/.test(js), 'half-float blur targets, tested before use');
   assert.ok(/vec3 CW\[5\]/.test(js) && /float CK\[5\]/.test(js), 'five-shift colour fringe');
   assert.ok(/vec4 bspline\(/.test(js), 'bicubic read of the smaller blur textures');

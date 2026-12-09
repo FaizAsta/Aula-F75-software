@@ -560,7 +560,7 @@
                   </div>
                 </div>
                 <div class="srow">
-                  <div class="srow-text"><b>Customise</b><p class="hint" id="glassCustomHint">Set the blur, edge width, refraction and colour fringe yourself. With Refraction at 0 nothing bends, and the glass is lighter on the computer.</p></div>
+                  <div class="srow-text"><b>Customise</b><p class="hint" id="glassCustomHint">Set the blur, transparency, edge width, refraction and colour fringe yourself. With Refraction at 0 nothing bends, and the glass is lighter on the computer.</p></div>
                   <div class="srow-ctl"><button class="btn small ghost" id="glassCustomBtn" type="button" aria-expanded="false" aria-controls="glassCustom">Customise</button></div>
                 </div>
                 <div id="glassCustom" class="glass-custom" hidden>
@@ -570,6 +570,16 @@
                     <div class="bg-opacity">
                       <input class="range" id="gBlur" data-glass="blur" type="range" min="0" max="12" step="0.5" value="0" aria-label="Blur">
                       <output id="gBlurVal" for="gBlur"></output>
+                    </div>
+                  </div>
+                </div>
+                <!-- Not one of the four numbers (a ready-made look is only those four): saved on its own, like Edge shape (prefs.glassTransparency). 50 is the tint the glass always had. -->
+                <div class="srow">
+                  <div class="srow-text"><b>Transparency</b><p class="hint">How see-through the glass is. Lower is more solid, higher shows more of the picture. 50% is the usual look.</p></div>
+                  <div class="srow-ctl">
+                    <div class="bg-opacity">
+                      <input class="range" id="gTransparency" data-glass-transparency type="range" min="0" max="100" step="5" value="50" aria-label="Transparency">
+                      <output id="gTransparencyVal" for="gTransparency"></output>
                     </div>
                   </div>
                 </div>
@@ -595,7 +605,7 @@
                   <div class="srow-text"><b>Refraction</b><p class="hint">How strongly the rim bends the picture.</p></div>
                   <div class="srow-ctl">
                     <div class="bg-opacity">
-                      <input class="range" id="gAmount" data-glass="amount" type="range" min="0" max="60" step="1" value="0" aria-label="Refraction">
+                      <input class="range" id="gAmount" data-glass="amount" type="range" min="0" max="150" step="1" value="0" aria-label="Refraction">
                       <output id="gAmountVal" for="gAmount"></output>
                     </div>
                   </div>
@@ -832,7 +842,7 @@
             <div class="sp-sliders">
               <label class="sp-rng"><span class="sp-rng-top"><b>Blur</b><output id="spGBlurVal" for="spGBlur"></output></span><input class="range" id="spGBlur" data-glass="blur" type="range" min="0" max="12" step="0.5" value="2.5" aria-label="Blur"></label>
               <label class="sp-rng"><span class="sp-rng-top"><b>Edge width</b><output id="spGBezelVal" for="spGBezel"></output></span><input class="range" id="spGBezel" data-glass="bezel" type="range" min="4" max="28" step="1" value="14" aria-label="Edge width"></label>
-              <label class="sp-rng"><span class="sp-rng-top"><b>Refraction</b><output id="spGAmountVal" for="spGAmount"></output></span><input class="range" id="spGAmount" data-glass="amount" type="range" min="0" max="60" step="1" value="60" aria-label="Refraction"></label>
+              <label class="sp-rng"><span class="sp-rng-top"><b>Refraction</b><output id="spGAmountVal" for="spGAmount"></output></span><input class="range" id="spGAmount" data-glass="amount" type="range" min="0" max="150" step="1" value="60" aria-label="Refraction"></label>
               <label class="sp-rng"><span class="sp-rng-top"><b>Colour fringe</b><output id="spGChromaVal" for="spGChroma"></output></span><input class="range" id="spGChroma" data-glass="chroma" type="range" min="0" max="100" step="5" value="30" aria-label="Colour fringe"></label>
             </div>
           </div>

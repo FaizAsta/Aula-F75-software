@@ -81,7 +81,7 @@ test('the F75 Max / F75 HE keyboard picture plays the moving effects through the
   const pv = read('js/preview.js');
   assert.match(ui, /FX\.lit\(m, mk, eff\.animating \? FX\.stillTime\(m\) \+ t : undefined, st\)/, 'the picture takes its colours from the effect\'s drawing; a still picture shows the effect\'s still moment');
   assert.match(ui, /paint: makePaint\(\)/, 'and hands them to the preview as state.paint');
-  assert.match(ui, /dim: !stillPicture\(\) && !perkey && !keys && \(!max\.present \|\| max\.lighting\.mode === 0\)/, 'lights that are off fade out; Picture shows what it has (key assignment always shows the board as it is typed on)');
+  assert.match(ui, /dim: !stillPicture\(\) && !perkey && !keys && !musicLive\(\) && \(!max\.present \|\| max\.lighting\.mode === 0\)/, 'lights that are off fade out, except while Music rhythm is sending the keyboard its own colours; Picture shows what it has (key assignment always shows the board as it is typed on)');
   assert.match(pv, /painter\(k, t, eff\)/, 'the preview asks for each key\'s colour every frame');
   assert.match(pv, /animating: animate/, 'and tells the painter whether the picture is moving (Picture and animations off keep it still)');
   assert.match(ui, /eff\.pressed\(k\.led, t\)/, 'a key you press lights with the effects that answer key presses');

@@ -19,18 +19,18 @@
 html.glass.frost:not([data-theme="light"]) .ag-panel:not(.applybar)::after {
   background:
     linear-gradient(135deg, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0) 36%, rgb(255 255 255 / 0) 70%, rgb(255 255 255 / 0.05)), /* the sheen across the pane */
-    rgb(255 255 255 / 0.055);
+    color-mix(in srgb, var(--surface-solid) calc(var(--ag-solid) * 100%), rgb(255 255 255 / calc(0.055 * var(--ag-tint))));
 }
 /* until js/glass.js has measured a box it wears the same veil on itself */
 html.glass.frost:not([data-theme="light"]) :is(.group, .help-body, .mx-exp, .eff-top):not(.ag-panel) {
-  background: rgb(255 255 255 / 0.07);
+  background: color-mix(in srgb, var(--surface-solid) calc(var(--ag-solid) * 100%), rgb(255 255 255 / calc(0.07 * var(--ag-tint))));
 }
 
 /* the cards on the boxes: effect tiles, device tiles and the two cards of the UI question */
-html.glass.frost:not([data-theme="light"]) .effect.ag { background: rgb(255 255 255 / 0.07); }
+html.glass.frost:not([data-theme="light"]) .effect.ag { background: color-mix(in srgb, var(--surface-2-solid) calc(var(--ag-solid) * 100%), rgb(255 255 255 / calc(0.07 * var(--ag-tint)))); }
 html.glass.frost:not([data-theme="light"]) .effect.ag:hover:not(:disabled),
 html.glass.frost:not([data-theme="light"]) .effect.ag[aria-checked="true"],
-html.glass.frost:not([data-theme="light"]) .effect.ag[aria-checked="true"]:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); }
+html.glass.frost:not([data-theme="light"]) .effect.ag[aria-checked="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-2-solid) calc(var(--ag-solid) * 100%), rgb(255 255 255 / calc(0.12 * var(--ag-tint)))); }
 html.glass.frost:not([data-theme="light"]) :is(.hm-dev, .sp-card, .lp-card).ag,
 html.glass.frost:not([data-theme="light"]) :is(.lp-card, .sp-card).ag[aria-checked="true"],
-html.glass.frost:not([data-theme="light"]) :is(.lp-card, .sp-card).ag[aria-checked="true"]:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); }
+html.glass.frost:not([data-theme="light"]) :is(.lp-card, .sp-card).ag[aria-checked="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-2-solid) calc(var(--ag-solid) * 100%), rgb(255 255 255 / calc(0.08 * var(--ag-tint)))); }

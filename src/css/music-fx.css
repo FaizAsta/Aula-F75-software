@@ -7,6 +7,9 @@
 /* While Music rhythm is the chosen custom effect the keys follow the sound, so the stock cards do not apply and give way.
    (app.js keeps toggling their [hidden] for the keyboard's own effect; this only overrides it while the card is showing.) */
 .group.is-music > :is(#cardBright, #cardSpeed, #cardColor) { display: none; }
+/* the same on the F75 Max / F75 HE Lighting page (max-ui.js): its Brightness, Speed, Direction and Colour cards, and its Apply button, which
+   would put a stock effect on the keyboard and end the music */
+.group.is-music > :is(#mxBrightField, #mxSpeedField, #mxDirField, #mxColourField, #mxApplyField) { display: none; }
 
 .music-effect { font-size: 12.5px; }
 

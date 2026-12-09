@@ -557,7 +557,7 @@ const SHOTS = {
     await page.locator('#mxCoverSpeed').scrollIntoViewIfNeeded();
     await wait(300);
     const box = await page.locator('#mxCoverSpeed').boundingBox();
-    const th = 22; // the thumb's width (--th)
+    const th = await page.locator('#mxCoverSpeed').evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--th'))); // the thumb's width (--th)
     const at = (pct) => box.x + th / 2 + (box.width - th) * ((pct - 25) / 175);
     const y = box.y + box.height / 2;
     await page.mouse.move(at(50), y);

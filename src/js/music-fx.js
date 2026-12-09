@@ -2,16 +2,23 @@
  * Music rhythm: a Custom lighting effect (Lighting tab, Stock / Custom switch) that makes the keys follow the music.
  * The effect picture is on the left with the other pictures; its controls (gain, smoothness, colour, Start / Stop) are a card in the right-hand column.
  *
- *   sound  ->  AnalyserNode (FFT)  ->  AulaMusic.Streamer  ->  one per-key colour block per frame, straight to the keyboard
+ *   sound  ->  AnalyserNode (FFT)  ->  AulaMusic.Streamer  ->  one picture per frame, straight to the keyboard
+ *
+ * It works on every model. What a picture is, and how it is sent, depends on the keyboard (target() below):
+ *   F75, F75 Pro, F87   one per-key colour block through the keyboard's live command (no sound card of its own, nothing stored on it).
+ *   F75 HE              the keyboard has no live command, so the per-key table is written, only the pages that changed (he.js liveStart).
+ *   F75 Max             USB-C: the per-key table, without the save step (max.js liveStart). 2.4G: one colour for the whole board, because
+ *                       the dongle cannot carry a key table.
+ * The F75 HE and F75 Max are drawn by this app, so the first time on a real keyboard the person is told and says go on.
  *
  * Where the sound comes from:
  *   System sound   what the computer is playing (Windows). main.js answers the page's getDisplayMedia() with the screen's loopback
  *                  audio; the picture track is thrown away at once and the sound is never played back (no echo).
  *   An input       any sound input the system lists: a microphone, "Stereo Mix", or on Linux a "Monitor of ..." entry.
  *
- * What it does to the keyboard: it is switched to the Per-key effect once (a normal apply that is not remembered as a setting),
- * frames are streamed, and when it stops the effect that was running before is put back. It only runs on the USB-C cable
- * (see music-core.js, whyNot). The rhythm logic itself is in music-core.js and has its own tests.
+ * What it does to the keyboard: the F75 family overlays live frames and, when they stop, falls back to its own effect by itself. The F75 HE
+ * and F75 Max are put in their per-key mode, and when it stops the lighting they had is written back (the HE reads it first; the F75 Max
+ * cannot be read, so it gets the lighting the Lighting page shows). The rhythm logic itself is in music-core.js and has its own tests.
  */
 (() => {
   'use strict';
@@ -105,6 +112,11 @@
     streamer: null,
     audio: null, // { ctx, stream, analyser, bytes, label }
     unsub: [],
+    target: null, // the keyboard the stream is for ({ kind, session, api }), while it runs
+    cols: new Map(), // F75 Max / F75 HE: what each key shows in the picture, light number -> [r, g, b]
+    sendMap: new Map(), // the same frame in the form the keyboard's table takes
+    board: null, // F75 Max over 2.4G: the one colour of the whole board
+    paint: null, // the function the Max / HE keyboard picture asks for every key while the stream runs
     message: '', // the line under the buttons
     bad: false, // that line is a problem
     devices: [],
@@ -123,11 +135,35 @@
 
   const session = () => (A() ? A().session : null);
 
+  /**
+   * The keyboard on screen. The F75 family has the app's own session; the F75 Max and the F75 HE have a session each, and the one that is
+   * on screen is a.max.family() ('max' or 'he'). `api` is that keyboard's protocol module (its key layout).
+   */
+  function target() {
+    const a = A();
+    if (a && a.max && a.max.active && a.max.active()) {
+      const kind = (a.max.family && a.max.family()) || 'max';
+      const s = (a.max.session && a.max.session(kind)) || a.max.max || null;
+      return { kind, session: s, api: kind === 'he' ? window.AulaHe : window.AulaMax };
+    }
+    return { kind: 'f75', session: a ? a.session : null, api: null };
+  }
+
+  const NAMES = { f75: 'F75', max: 'F75 Max', he: 'F75 HE' };
+  const layouts = {};
+  /** The key layout of a Max / HE keyboard in the form the streamer wants. It does not depend on what the picture on screen is drawing. */
+  function layoutOf(t) {
+    if (layouts[t.kind]) return layouts[t.kind];
+    const grid = t.api.GRID || { w: 16, h: 6 };
+    const keys = t.api.keyLayout().map((k) => ({ led: k.led, x: k.x, y: k.y, w: k.w, h: k.h || 1 }));
+    return (layouts[t.kind] = { id: `${t.kind}-music`, KEYS: keys, WIDTH: grid.w, HEIGHT: grid.h });
+  }
+
   // ---------------------------------------------------------------- the panel
   // The controls live in the right-hand column of the Lighting tab (next to Brightness, Speed and Colour), as one more card.
   // The left side only holds the effect pictures. While Music rhythm is the chosen custom effect the stock cards (Brightness,
   // Speed, Colour) are tucked away by css, because the keys follow the sound and those three do not apply to it.
-  const ui = { panel: null, group: null };
+  const ui = { panel: null, group: null, home: null, effect: null, hint: null };
 
   function range(id, label, min, max, value, fmt, onInput) {
     const input = el('input', { class: 'range', id, type: 'range', min: String(min), max: String(max), step: String((max - min) / 25 < 0.2 ? 0.1 : 1), value: String(value), 'aria-label': label });
@@ -271,10 +307,8 @@
       ? 'The keys follow the sound the computer is playing. USB-C cable or 2.4G dongle.'
       : 'Pick the input whose name starts with “Monitor of” to follow what the computer plays. USB-C cable or 2.4G dongle.';
 
-    const head = el('div', { class: 'field-head' }, [
-      el('h3', {}, [noteIcon(), el('span', { text: 'Music rhythm' })]),
-      el('span', { class: 'val music-effect', title: 'The keyboard effect this uses', text: M.EFFECT }),
-    ]);
+    const effect = el('span', { class: 'val music-effect', title: 'The keyboard effect this uses', text: M.EFFECT });
+    const head = el('div', { class: 'field-head' }, [el('h3', {}, [noteIcon(), el('span', { text: 'Music rhythm' })]), effect]);
 
     panel.append(
       head,
@@ -294,8 +328,31 @@
     if (group) {
       group.prepend(panel); // the first card of the right-hand column
       ui.group = group;
+      ui.home = group;
     } else list.after(panel); // a page without that column keeps the controls under the pictures
-    Object.assign(ui, { panel, source: isWindows ? null : source, refresh, meter, go, note });
+    Object.assign(ui, { panel, source: isWindows ? null : source, refresh, meter, go, note, effect, hint });
+    return true;
+  }
+
+  /**
+   * The F75 Max / F75 HE Lighting page (max-ui.js) has a column of its own that is built again every time one of them takes the window.
+   * The card moves into it (first card of the column, like on the F75 page) and goes home when that page is taken down.
+   */
+  function attach(group) {
+    if (!ui.panel || !group || ui.group === group) return false;
+    if (ui.group && ui.group.classList) ui.group.classList.toggle('is-music', false);
+    group.prepend(ui.panel);
+    ui.group = group;
+    render();
+    return true;
+  }
+
+  function detach() {
+    if (!ui.panel || !ui.home || ui.group === ui.home) return false;
+    if (ui.group && ui.group.classList) ui.group.classList.toggle('is-music', false);
+    ui.home.prepend(ui.panel);
+    ui.group = ui.home;
+    render();
     return true;
   }
 
@@ -420,31 +477,53 @@
     render();
   }
 
-  function listen() {
-    const s = session();
+  function listen(t) {
+    const s = t.session;
     const off = [];
-    off.push(
-      s.on('status', () => {
-        if (S.running && !s.ready) stop({ restore: false, note: 'The keyboard went away, so Music rhythm stopped.', bad: true });
-        else render();
-      }),
-      s.on('lost', () => {
-        if (S.running) stop({ restore: false, note: 'The keyboard went away, so Music rhythm stopped.', bad: true });
-      })
-    );
+    if (t.kind === 'f75') {
+      off.push(
+        s.on('status', () => {
+          if (S.running && !s.ready) stop({ restore: false, note: 'The keyboard went away, so Music rhythm stopped.', bad: true });
+          else render();
+        }),
+        s.on('lost', () => {
+          if (S.running) stop({ restore: false, note: 'The keyboard went away, so Music rhythm stopped.', bad: true });
+        })
+      );
+    } else {
+      off.push(
+        s.on('presence', () => {
+          if (S.running && !s.present) stop({ restore: false, note: 'The keyboard went away, so Music rhythm stopped.', bad: true });
+          else render();
+        }),
+        // The session ends its stream when the person applies something else (Apply on a page, a reset): then it is not ours any more.
+        s.on('animation', () => {
+          if (S.running && !s.liveKind) stop({ restore: false, note: 'Another lighting was applied, so Music rhythm stopped.' });
+        })
+      );
+    }
     S.unsub = off;
+  }
+
+  /** The first time on a real F75 Max / F75 HE: the person is told what a stream does to the keyboard and says go on. Remembered. */
+  function agree(t) {
+    const s = t.session;
+    if (s.demo || s.liveAck || typeof window.confirm !== 'function') return true;
+    const name = NAMES[t.kind];
+    const ok = window.confirm(
+      `Music rhythm on the ${name} is drawn by this app, not by the keyboard. While it runs, the app sends the keyboard new key colours many times a second and puts it in its per-key mode. When you stop it, the lighting the keyboard had is written back. If the app is closed while it runs, the keyboard keeps its last picture until you apply a lighting from the app.\n\nThis has not been tried on a real ${name} yet, and it is not known whether the keyboard keeps every update in its permanent memory. Start it?`
+    );
+    if (ok && s.ackSoft) s.ackSoft();
+    return ok;
   }
 
   async function start() {
     if (S.running || S.starting) return false;
     const a = A();
-    const s = session();
-    if (!a || !s) return false;
-    if (a.max && a.max.active && a.max.active()) {
-      say('Music rhythm is for the F75, F75 Pro and F87 for now. The F75 Max and F75 HE are not supported yet.', true);
-      if (a.toast) a.toast('Music rhythm is not available on this keyboard yet.', 'warn');
-      return false;
-    }
+    const t = target();
+    if (!a || !t.session) return false;
+    if (t.kind !== 'f75') return startKeyed(t);
+    const s = t.session;
     const block = M.whyNot(s);
     if (block) {
       say(block, true);
@@ -462,25 +541,111 @@
     }
 
     S.audio = audio;
+    S.target = t;
     S.streamer = new M.Streamer({
       session: s,
       layout: window.AulaLayout,
-      spectrum: () => {
-        const au = S.audio;
-        if (!au) return null;
-        au.analyser.getByteFrequencyData(au.bytes);
-        return { bytes: au.bytes, sampleRate: au.ctx.sampleRate };
-      },
-      settings: () => ({ gain: set.gain, smooth: set.smooth, color: rgbOf(set.color), colorful: set.colorful }),
+      spectrum: spectrum,
+      settings: settings,
       onFrame: (frame, an) => showFrame(frame, an),
       onFatal: () => stop({ restore: false, note: 'The keyboard stopped taking colours, so Music rhythm stopped.', bad: true }),
     });
     S.starting = false;
     S.running = true;
-    listen();
+    listen(t);
     S.streamer.start();
     say(`Listening to ${audio.label}. Play something.`);
     refreshDevices(false); // the names may be known now
+    return true;
+  }
+
+  const spectrum = () => {
+    const au = S.audio;
+    if (!au) return null;
+    au.analyser.getByteFrequencyData(au.bytes);
+    return { bytes: au.bytes, sampleRate: au.ctx.sampleRate };
+  };
+  const settings = () => ({ gain: set.gain, smooth: set.smooth, color: rgbOf(set.color), colorful: set.colorful });
+
+  /** What a frame does for a keyboard that is written key by key. The write itself is the pace: the next frame is drawn once it is done. */
+  function makeSink(t) {
+    const s = t.session;
+    const check = (r) => {
+      if (r && !r.ok && !r.skipped) throw new Error(r.error || 'The keyboard did not take the picture.');
+    };
+    if (t.kind === 'he') {
+      return {
+        fps: 30,
+        step: 8, // a frame that changes in small steps writes fewer pages of the table
+        send: async ({ geo, rgb }) => check(await s.liveFrame(M.ledMap(geo, rgb, S.sendMap))),
+      };
+    }
+    return {
+      get fps() {
+        return s.liveKind === 'board' ? 12 : 30;
+      },
+      step: 8,
+      send: async ({ geo, rgb, analyzer, set: o }) => {
+        if (s.liveKind === 'board') check(await s.liveFrame({ rgb: M.boardLook(analyzer, o).rgb }));
+        else check(await s.liveFrame({ colors: M.ledMap(geo, rgb, S.sendMap) }));
+      },
+    };
+  }
+
+  /** F75 Max and F75 HE: sound first, then the keyboard is switched over (and its lighting kept), then the frames. */
+  async function startKeyed(t) {
+    const s = t.session;
+    const block = M.whyNotKeyed(s);
+    if (block) {
+      say(block, true);
+      return false;
+    }
+    if (!agree(t)) {
+      say('Not started.');
+      return false;
+    }
+    S.starting = true;
+    say('Starting…');
+    let audio = null;
+    try {
+      audio = await openAudio(set.source); // sound first: if it fails, the keyboard has not been touched
+    } catch (err) {
+      S.starting = false;
+      say(why(err), true);
+      return false;
+    }
+    S.audio = audio;
+    const res = await s.liveStart();
+    if (!S.starting) {
+      // Stop was pressed while the keyboard was being switched over: put it back
+      await s.liveStop({ restore: res.ok });
+      return false;
+    }
+    if (!res.ok) {
+      S.starting = false;
+      closeAudio(S.audio);
+      S.audio = null;
+      say(res.error || 'The keyboard did not take it.', true);
+      return false;
+    }
+    S.target = t;
+    S.cols.clear();
+    S.board = null;
+    S.paint = (k) => (S.board ? S.board.rgb : S.cols.get(k.led) || null);
+    S.streamer = new M.Streamer({
+      layout: layoutOf(t),
+      sink: makeSink(t),
+      spectrum,
+      settings,
+      onFrame: (rgb, an, geo) => showKeyedFrame(t, rgb, an, geo),
+      onFatal: () => stop({ restore: true, note: 'The keyboard stopped taking colours, so Music rhythm stopped.', bad: true }),
+    });
+    S.starting = false;
+    S.running = true;
+    listen(t);
+    S.streamer.start();
+    say(`${s.liveKind === 'board' ? 'The whole board follows the sound. ' : ''}Listening to ${audio.label}. Play something.`);
+    refreshDevices(false);
     return true;
   }
 
@@ -495,13 +660,29 @@
       S.starting = false;
       S.unsub.forEach((f) => f());
       S.unsub = [];
+      const t = S.target;
       if (st) await st.stop();
       closeAudio(S.audio);
       S.audio = null;
       S.streamer = null;
+      S.target = null;
+      let note = o.note;
+      let bad = !!o.bad;
+      if (t && t.kind !== 'f75') {
+        // the lighting the keyboard had goes back (the write that was in flight has finished: stop() waited for it)
+        S.paint = null;
+        S.board = null;
+        const r = await t.session.liveStop({ restore: o.restore !== false });
+        if (r && !r.ok) {
+          note = `${note ? `${note} ` : ''}The keyboard's lighting could not be put back: ${r.error}`;
+          bad = true;
+        }
+        const a = A();
+        if (a && a.max && a.max.render) a.max.render(); // the picture shows the keyboard's own lighting again
+      }
       const a = A();
-      if (a && a.view && a.view.setState && a.session && a.session.cur) a.view.setState({ colors: a.session.cur.colors }); // the picture goes back to the keyboard's own colours
-      say(o.note || 'Stopped.', !!o.bad);
+      if (a && a.view && a.view.setState && (!t || t.kind === 'f75') && a.session && a.session.cur) a.view.setState({ colors: a.session.cur.colors }); // the picture goes back to the keyboard's own colours
+      say(note || 'Stopped.', bad);
     })().finally(() => {
       stopping = null;
     });
@@ -515,6 +696,10 @@
   function showFrame(frame, an) {
     const a = A();
     if (a && a.view && a.view.setState) a.view.setState({ colors: frame });
+    drawMeter(an);
+  }
+
+  function drawMeter(an) {
     const now = performance.now();
     if (now - lastDraw < 45 || !ui.meter || ui.panel.hidden) return;
     lastDraw = now;
@@ -533,10 +718,32 @@
     }
   }
 
+  /** F75 Max / F75 HE: the picture takes what the keyboard was just given (the keyboard's own picture is drawn from `paint`, see max-ui.js). */
+  function showKeyedFrame(t, rgb, an, geo) {
+    if (t.kind === 'max' && t.session.liveKind === 'board') S.board = M.boardLook(an, settings());
+    else {
+      S.board = null;
+      M.ledMap(geo, rgb, S.cols);
+    }
+    const a = A();
+    if (a && a.view && a.view.setState) a.view.setState({ paint: S.paint, dim: false });
+    drawMeter(an);
+  }
+
+  function hintFor(t) {
+    if (t.kind === 'max') return 'Every key follows the sound on the USB-C cable. On the 2.4G dongle the whole board does, because the dongle cannot carry a key table.';
+    if (t.kind === 'he') return 'The keys follow the sound the computer is playing. USB-C cable or 2.4G dongle. Drawn by this app: the keyboard keeps its last picture if the app closes.';
+    return isWindows
+      ? 'The keys follow the sound the computer is playing. USB-C cable or 2.4G dongle.'
+      : 'Pick the input whose name starts with “Monitor of” to follow what the computer plays. USB-C cable or 2.4G dongle.';
+  }
+
   function render() {
     if (!ui.panel) return;
     hook();
-    const s = session();
+    hookKeyed();
+    const t = target();
+    const s = t.session;
     const busy = S.running || S.starting;
     const custom = !CF.source || CF.source() === 'custom';
     const show = busy || (S.picked && custom); // while it runs the controls stay, so Stop is always in reach
@@ -545,7 +752,12 @@
     ui.panel.classList.toggle('is-running', S.running);
     ui.go.textContent = S.starting ? 'Starting…' : S.running ? 'Stop' : 'Start';
     ui.go.disabled = S.starting;
-    const block = busy ? '' : M.whyNot(s);
+    const block = busy ? '' : t.kind === 'f75' ? M.whyNot(s) : M.whyNotKeyed(s);
+    if (ui.effect) {
+      ui.effect.textContent = t.kind === 'f75' ? M.EFFECT : 'Drawn by this app';
+      ui.effect.title = t.kind === 'f75' ? 'The keyboard effect this uses' : 'The keyboard has no music effect of its own: the app sends it the colours';
+    }
+    if (ui.hint) ui.hint.textContent = hintFor(t);
     ui.note.textContent = S.message && (busy || !block) ? S.message : block || 'Ready. Press Start, then play some music.';
     ui.note.dataset.bad = S.bad || (!busy && !!block) ? 'true' : 'false';
     if (!busy && ui.meter) ui.meter.getContext('2d').clearRect(0, 0, ui.meter.width, ui.meter.height);
@@ -580,7 +792,19 @@
     s.on('change', render);
   }
 
-  if (build()) {
+  // The F75 Max and F75 HE sessions exist once max-ui.js has run (a.max.sessions); the card follows their keyboard coming and going.
+  let hookedKeyed = false;
+  function hookKeyed() {
+    if (hookedKeyed) return;
+    const a = A();
+    const list = a && a.max && a.max.sessions;
+    if (!list || !list.length) return;
+    hookedKeyed = true;
+    for (const s of list) if (s && s.on) s.on('presence', render);
+  }
+
+  build.ok = build();
+  if (build.ok) {
     refreshDevices(false).then(render);
     hook();
     render();
@@ -598,19 +822,30 @@
     id: 'music-rhythm',
     name: 'Music rhythm',
     tag: 'Follows the sound',
-    info: 'Makes the keys dance to the music playing on the computer. Works on the USB-C cable and the 2.4G dongle.',
+    info: 'Makes the keys dance to the music playing on the computer. Works on every model, on the USB-C cable and the 2.4G dongle.',
     draw,
     select() {
-      const a = A();
-      if (a && a.max && a.max.active && a.max.active()) {
-        if (a.toast) a.toast('Music rhythm is for the F75, F75 Pro and F87 for now.', 'warn');
-        return;
-      }
       S.picked = true;
       render();
       start();
     },
   });
 
-  window.AulaMusicFx = { start, stop, running: () => S.running, settings: () => ({ ...set }), state: S };
+  // The F75 Max / F75 HE page may have been built before this script ran: its column is looked for once, so the card is not left behind.
+  if (build.ok) {
+    const early = document.querySelector ? document.querySelector('#mxLighting .group') : null;
+    if (early) attach(early);
+  }
+
+  window.AulaMusicFx = {
+    start,
+    stop,
+    running: () => S.running,
+    settings: () => ({ ...set }),
+    state: S,
+    attach,
+    detach,
+    /** While a stream runs on an F75 Max / F75 HE: what each key of its picture shows (max-ui.js draws the picture from this), else null. */
+    paint: () => (S.running && S.paint && S.target && S.target.kind !== 'f75' ? S.paint : null),
+  };
 })();

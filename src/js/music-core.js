@@ -212,6 +212,53 @@
     return out;
   }
 
+  // ------------------------------------------------------------------ keyboards that are written key by key (F75 Max, F75 HE)
+
+  /**
+   * The same picture as render(), as one R G B triple per key of `geo` (in geo.keys order) instead of a planar block. The F75 Max and
+   * the F75 HE have no live command: their frames are written into the per-key table, which is indexed by light number, so a frame
+   * here is just a colour per key and the keyboard's own module (max.js, he.js) turns it into its table.
+   * `step` rounds every channel to a multiple of it (0 = no rounding): a frame that changes in small steps writes fewer table pages.
+   */
+  function renderLeds(out, geo, st, opts = {}, step = 0) {
+    const n = geo.keys.length;
+    for (let i = 0; i < n; i++) {
+      const k = geo.keys[i];
+      const v = lit(k, geo, st);
+      const c = colorAt(k.cx, st.t, opts);
+      for (let j = 0; j < 3; j++) {
+        const x = c[j] * v;
+        out[i * 3 + j] = step > 1 ? Math.min(255, Math.round(x / step) * step) : Math.round(x);
+      }
+    }
+    return out;
+  }
+
+  /** A frame from renderLeds as light number -> [r, g, b], the form the key tables take. Reuses `into` when it is given. */
+  function ledMap(geo, rgb, into = new Map()) {
+    for (let i = 0; i < geo.keys.length; i++) {
+      const led = geo.keys[i].led;
+      let c = into.get(led);
+      if (!c) into.set(led, (c = [0, 0, 0]));
+      c[0] = rgb[i * 3];
+      c[1] = rgb[i * 3 + 1];
+      c[2] = rgb[i * 3 + 2];
+    }
+    return into;
+  }
+
+  /**
+   * The whole board in one colour, for a keyboard that can only be told one colour at a time (the F75 Max on its 2.4G dongle, which
+   * carries a lighting report and no key table): the colour follows the chosen colour or the drifting rainbow, the strength follows the
+   * loudness and jumps with every beat. `rgb` is already scaled by the strength, `k` is that strength (0..1).
+   */
+  function boardLook(st, opts = {}) {
+    const k = clamp01(Math.max(st.level * 1.7, st.pulse * 0.95));
+    const c = opts.colorful === false ? opts.color || [0, 255, 0] : hue(fract(st.t / 6000 + st.beats * 0.11));
+    const q = (v) => Math.round((v * k) / 4) * 4; // steps of 4: a tiny change is not worth a report on a slow link
+    return { k, rgb: [q(c[0]), q(c[1]), q(c[2])].map((v) => Math.min(255, v)) };
+  }
+
   // ------------------------------------------------------------------ talking to the keyboard
 
   /** Why the keyboard in `session` cannot show a live stream, or '' when it can. Never touches the keyboard. */
@@ -221,6 +268,15 @@
     if (session.mode === 'wired' && session.transport.kind === 'feature') return '';
     if (session.mode === 'dongle' && session.transport.writeLive) return '';
     return 'Music rhythm needs the keyboard on the USB-C cable or the 2.4G dongle.';
+  }
+
+  /**
+   * The same check for the F75 Max and F75 HE sessions (max.js, he.js). Both can be written over the USB-C cable and the 2.4G dongle,
+   * so the only reason is that no keyboard is there.
+   */
+  function whyNotKeyed(session) {
+    if (!session || !session.present || typeof session.liveStart !== 'function') return 'Connect the keyboard first.';
+    return '';
   }
 
   class Streamer {
@@ -233,10 +289,21 @@
      *   onFrame(master, level),        every painted frame at full strength, for the picture on screen
      *   onFatal(error),                the keyboard stopped taking frames
      *   now(), setTimer(fn, ms), clearTimer(id)   injectable for tests
+     *
+     *   sink                           for a keyboard that is written key by key (F75 Max, F75 HE) instead of the F75's live command. With a
+     *                                  sink there is no `session`: the layout is that keyboard's own ({ id, KEYS, WIDTH, HEIGHT }), the
+     *                                  frame is one R G B per key (renderLeds), and the sink says what to do with it:
+     *                                    sink.fps            the pace to aim for (the writes themselves set the real pace)
+     *                                    sink.step           round every channel to a multiple of this (see renderLeds)
+     *                                    sink.send(frame)    writes it; frame = { geo, rgb, analyzer, set }. Throws when the keyboard
+     *                                                        took nothing, resolves when the frame is written (or was not needed).
+     *                                  onFrame(rgb, analyzer, geo) gets the same frame for the picture on screen.
      * }
      */
     constructor(o) {
       this.o = o;
+      this.sink = o.sink || null;
+      this.rgb = null;
       this.now = o.now || (() => Date.now());
       this.setTimer = o.setTimer || ((fn, ms) => setTimeout(fn, ms));
       this.clearTimer = o.clearTimer || ((id) => clearTimeout(id));
@@ -287,7 +354,7 @@
     async _tick() {
       if (!this.running) return;
       const set = (this.o.settings && this.o.settings()) || {};
-      const fps = 30;
+      const fps = (this.sink && this.sink.fps) || 30;
       const t0 = this.now();
       try {
         const sp = this.o.spectrum();
@@ -299,14 +366,23 @@
           this.analyzer.release = 40 + clamp(Number.isFinite(set.smooth) ? set.smooth : 4, 0, 10) * 45;
           this.analyzer.process(sp.bytes, dt);
         }
-        const s = this.o.session;
-        const want = s && s.cur && s.cur.colors ? s.cur.colors.length : 0;
-        if (want) {
-          if (!this.block || this.block.length !== want) this.block = new Uint8Array(want);
-          render(this.block, this._geometry(), this.analyzer, set);
+        if (this.sink) {
+          const geo = this._geometry();
+          if (!this.rgb || this.rgb.length !== geo.keys.length * 3) this.rgb = new Uint8Array(geo.keys.length * 3);
+          renderLeds(this.rgb, geo, this.analyzer, set, this.sink.step || 0);
           this.stats.frames++;
-          if (this.o.onFrame) this.o.onFrame(this.block, this.analyzer);
-          await this._send(this.block, set);
+          if (this.o.onFrame) this.o.onFrame(this.rgb, this.analyzer, geo);
+          await this._sendSink(geo, set);
+        } else {
+          const s = this.o.session;
+          const want = s && s.cur && s.cur.colors ? s.cur.colors.length : 0;
+          if (want) {
+            if (!this.block || this.block.length !== want) this.block = new Uint8Array(want);
+            render(this.block, this._geometry(), this.analyzer, set);
+            this.stats.frames++;
+            if (this.o.onFrame) this.o.onFrame(this.block, this.analyzer);
+            await this._send(this.block, set);
+          }
         }
       } catch (err) {
         this.stats.errors++;
@@ -317,6 +393,22 @@
         }
       }
       this._schedule(Math.max(0, 1000 / fps - (this.now() - t0)));
+    }
+
+    /** One frame to a keyboard that is written key by key. The sink's own write is the pace: the next frame is only drawn once it is done. */
+    async _sendSink(geo, set) {
+      if (this.busy) {
+        this.stats.dropped++;
+        return;
+      }
+      this.busy = true;
+      try {
+        await this.sink.send({ geo, rgb: this.rgb, analyzer: this.analyzer, set });
+        this.stats.sent++;
+        this.fails = 0;
+      } finally {
+        this.busy = false;
+      }
     }
 
     /** Every frame goes out, changed or not: the keyboard leaves live mode when frames stop. */
@@ -339,5 +431,5 @@
     }
   }
 
-  return { BANDS, EFFECT, hue, colorAt, bandEdges, Analyzer, makeGeometry, render, interleave, dongleFrame, whyNot, Streamer };
+  return { BANDS, EFFECT, hue, colorAt, bandEdges, Analyzer, makeGeometry, render, renderLeds, ledMap, boardLook, interleave, dongleFrame, whyNot, whyNotKeyed, Streamer };
 });

@@ -20,6 +20,11 @@
   --bg: #0f1115;
   --surface: #171a20;
   --surface-2: #1f232b;
+  /* Opaque twins of the surfaces, for Liquid glass > Transparency 0 (--ag-solid, css/glass.css): --surface turns half see-through on a frosted window,
+     so the solid glass cannot be mixed from it. -2 is the card, -hi the hovered or picked card. */
+  --surface-solid: #171a20;
+  --surface-2-solid: #1f232b;
+  --surface-hi-solid: #272c37;
   --raise: #2a2f3a;
   --line: rgb(255 255 255 / 0.07);
   --line-2: rgb(255 255 255 / 0.15);
@@ -93,6 +98,9 @@
   --bg: #e8ecf3;
   --surface: #ffffff;
   --surface-2: #f3f5fa;
+  --surface-solid: #ffffff;
+  --surface-2-solid: #f3f5fa;
+  --surface-hi-solid: #e7ebf4;
   --raise: #dfe4ee;
   --line: rgb(20 28 50 / 0.09);
   --line-2: rgb(20 28 50 / 0.18);
@@ -539,11 +547,13 @@ html.frost, html.frost body { background: transparent; }
 .seg-2 { grid-template-columns: repeat(2, 1fr); }
 .seg-4 { grid-template-columns: repeat(4, 1fr); }
 
-/* Slider (brightness). --pf is how far the thumb is along the track, 0..1; the fill stops under the thumb's centre. */
+/* Slider (brightness). --pf is how far the thumb is along the track, 0..1; the fill stops under the thumb's centre.
+   The thumb is a stadium pill (--th wide, --thh high, about 1.9 : 1), the same shape the Liquid glass lens has. */
 .range-wrap { padding: 2px 4px 0; }
 .range {
   --pf: 1;
-  --th: 22px;
+  --th: 36px;
+  --thh: 20px;
   -webkit-appearance: none;
   appearance: none;
   display: block;
@@ -562,18 +572,18 @@ html.frost, html.frost body { background: transparent; }
 .range::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: var(--th);
-  height: var(--th);
-  margin-top: calc((8px - var(--th)) / 2);
-  border-radius: 50%;
+  height: var(--thh);
+  margin-top: calc((8px - var(--thh)) / 2);
+  border-radius: 999px;
   border: 2px solid rgb(var(--ctl-ink));
   background: #fff;
-  box-shadow: 0 2px 8px rgb(var(--shade) / 0.45);
+  box-shadow: 0 1px 3px rgb(var(--shade) / 0.3), 0 4px 12px rgb(var(--shade) / 0.38);
   transition: transform 0.15s var(--spring);
 }
 .range:hover:not(:disabled)::-webkit-slider-thumb { transform: scale(1.1); }
 .range:active:not(:disabled)::-webkit-slider-thumb { transform: scale(0.95); }
 .range:focus-visible { outline: none; }
-.range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgb(var(--ctl) / 0.35), 0 2px 8px rgb(var(--shade) / 0.45); }
+.range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgb(var(--ctl) / 0.35), 0 4px 12px rgb(var(--shade) / 0.38); }
 .range:disabled { opacity: 0.45; cursor: not-allowed; }
 .range-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: 11px; color: var(--muted); }
 .seg::before {

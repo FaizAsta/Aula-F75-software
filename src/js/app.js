@@ -131,6 +131,7 @@
   prefs.stageBgOn = prefs.stageBgOn === true;
   document.documentElement.classList.toggle('no-stage-bg', !prefs.stageBgOn); // lite.css (Classic) does the rest; Liquid glass ignores it
   if (G) prefs.glass = G.fromSaved(prefs.glass); // the four Liquid glass sliders (the old Blur glass numbers are the Default look now)
+  if (G) prefs.glassTransparency = G.cleanTransparency(prefs.glassTransparency); // Customise > Transparency (0 to 100, 50 is the usual tint); saved on its own like the edge shape
   if (G) prefs.glassShape = G.cleanShape(prefs.glassShape); // Customise > Edge shape (circle or squircle); not one of the four numbers, so a look button does not change it
   delete prefs.glassType; // the old Normal / Realistic choice: Realistic is the only Liquid glass now, so the key is dropped on the next save
   // Keyboard model: decides the preview layout and which LED each key is. Unknown or missing falls back to the F75.
@@ -1635,6 +1636,7 @@
 
   // Style (Settings > Theme): Classic, or Liquid glass with its four sliders (blur, edge width, refraction, colour fringe).
   const GLASS_UNITS = { blur: ' px', bezel: ' px', amount: ' px', chroma: '%' };
+  const TRANSPARENCY_UNIT = '%'; // Customise > Transparency, which is not one of the four numbers
   // Settings > Theme > Liquid glass: four ready-made looks (clear, blur, frosted, default), and a Customise button that shows the four
   // sliders. A look is not saved by name: it is whatever the four numbers are (G.presetOf), so a look picked by hand that lands
   // on a ready-made one lights that button, and any other mix is "custom" (no button lit). The sliders start hidden every time.
@@ -1681,8 +1683,18 @@
       rng.style.setProperty('--pf', (v - +rng.min) / (+rng.max - +rng.min));
       $(`#${rng.id}Val`).textContent = `${v}${GLASS_UNITS[k]}`;
     }
+    renderGlassTransparency();
     renderGlassShape();
     renderGlassPreset();
+  }
+  // Customise > Transparency: the slider shows the saved number.
+  function renderGlassTransparency() {
+    const rng = $('#gTransparency');
+    if (!rng) return;
+    const v = prefs.glassTransparency;
+    if (+rng.value !== v) rng.value = v;
+    rng.style.setProperty('--pf', (v - +rng.min) / (+rng.max - +rng.min));
+    $('#gTransparencyVal').textContent = `${v}${TRANSPARENCY_UNIT}`;
   }
   // Customise > Edge shape: the lit button is the saved shape.
   function renderGlassShape() {
@@ -1731,6 +1743,7 @@
       prefs.style = style;
       savePrefs();
       G.setParams(prefs.glass);
+      G.setTransparency(prefs.glassTransparency);
       G.setShape(prefs.glassShape);
       G.set(style === 'glass');
       renderStyle();
@@ -2944,6 +2957,16 @@
         renderStyle();
       });
     }
+    // Transparency: like the four sliders, the glass follows the slider while it moves and the number is saved on release
+    const gTr = $('#gTransparency');
+    if (gTr) {
+      gTr.addEventListener('input', () => {
+        prefs.glassTransparency = G.cleanTransparency(gTr.value);
+        G.setTransparency(prefs.glassTransparency);
+        renderGlassTransparency();
+      });
+      gTr.addEventListener('change', savePrefs);
+    }
     $('#glassCustomBtn').addEventListener('click', () => {
       glassCustomOpen = !glassCustomOpen;
       renderGlassPreset();
@@ -2951,8 +2974,10 @@
     $('#glassReset').addEventListener('click', () => {
       prefs.glass = G.clean(null);
       prefs.glassShape = G.DEFAULT_SHAPE; // Reset is back to the Default look, edge shape included
+      prefs.glassTransparency = G.DEFAULT_TRANSPARENCY; // and the usual tint
       G.setParams(prefs.glass);
       G.setShape(prefs.glassShape);
+      G.setTransparency(prefs.glassTransparency);
       savePrefs();
       renderStyle();
     });
@@ -3088,6 +3113,7 @@
     renderTheme();
     if (G) {
       G.setParams(prefs.glass);
+      G.setTransparency(prefs.glassTransparency);
       G.setShape(prefs.glassShape);
       G.set(prefs.style === 'glass'); // glass.js already read the saved choice before the first paint; this keeps the two in step
     }

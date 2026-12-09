@@ -13,8 +13,8 @@
 //     reads it. A still picture is never redrawn; a video redraws it once per video frame.
 //   - The controls, their text and their tints stay normal HTML above the canvas. Only the backdrop-filter is switched off (glass-gpu.css).
 //   - Clarity. The frost is a half-float blur (no 8-bit steps after each pass; they showed as a grid of dots and orange speckles), read back with a
-//     bicubic filter where it is stored smaller than the screen. Along the lens edge the frost fades out and the picture is read from its own
-//     pixels, at the mip level that matches how much the lens squeezes it, so the bend shows real detail (a ball's seam, the net) instead of a smudge.
+//     bicubic filter where it is stored smaller than the screen. The lens edge is frosted like the rest of the glass: where the lens squeezes the
+//     picture, the rim reads copies of the frost blurred wider (RIM_MID, RIM_WIDE), so the squeeze does not make the blur look finer there.
 //     The colour fringe is five shifts, not two ghost copies, and the edge has a thin glint and a lit/shaded bevel.
 //   - Nothing is drawn while nothing moves. A frame is drawn when a surface moved or changed size, the backdrop changed, or a setting did.
 //
@@ -30,8 +30,12 @@
     const l = Math.hypot(-0.62, -0.78);
     return [-0.62 / l, -0.78 / l];
   })();
-  const RIM_SHARP = 1; // how much of the picture's own detail shows right on the rim (the frost fades out towards the edge)
-  const RIM_FROST = 0.2; // the share of the frost blur that stays on the rim
+  // The lens squeezes the picture along its rim (up to 4 or 5 times at the very edge). The frost is laid on the picture BEFORE the bend, so the squeeze
+  // makes it g times finer on screen: the rim then looked sharp next to the box, with the picture's detail showing along the edge. So where the lens
+  // squeezes the picture by g, the rim reads the picture blurred g times wider (two wider copies, RIM_MID and RIM_WIDE times the frost, blended by g),
+  // which brings the blur on screen back to what the rest of the glass has. (Before, the rim even faded the frost out on purpose.)
+  const RIM_MID = 2.5; // the middle copy's blur, times the frost: used where the lens squeezes the picture 2.5 times
+  const RIM_WIDE = 6.25; // the widest copy's blur, times the frost: used from a squeeze of 6.25 times on (a sliver a pixel or two wide)
 
   const VS_QUAD = `#version 300 es
 uniform vec4 uQuad;
@@ -101,9 +105,9 @@ precision highp float;
 in vec2 vPos;
 out vec4 outColor;
 uniform sampler2D uTex;  // the picture, blurred by the surface's frost (screen sized, or smaller for a wide blur)
-uniform sampler2D uRaw;  // the picture itself, at its own size, mipmapped: what the rim looks at where it is crisp
+uniform sampler2D uTexM; // the same, blurred RIM_MID times wider: what the rim reads where the lens squeezes the picture
+uniform sampler2D uTexW; // and RIM_WIDE times wider, for the strongest squeeze
 uniform vec2 uScreen;
-uniform vec2 uImg;       // the picture's size in its own pixels
 uniform vec4 uRect;      // the surface: x, y, width, height (CSS px)
 uniform float uRadius;
 uniform float uBezel;    // how deep the bend reaches
@@ -130,13 +134,14 @@ uniform vec4 uUnderTint;
 uniform vec2 uUnderAdj;
 uniform float uSoft;     // a hair of smoothing along the rim (CSS px), 0 when the frost blur already hides the stairs
 uniform float uCubic;    // 1 when uTex is smaller than the screen: it is then read with a smooth bicubic filter, not a bilinear one
-uniform float uRawOn;    // 1 when there is a picture to read crisp
-uniform float uSharp;    // how much of the picture's own detail shows on the rim (0 when there is no frost to take off)
-uniform float uSigRim;   // the softness that stays on the rim, in device px
+uniform float uCubicM;   // the same for uTexM
+uniform float uCubicW;   // and for uTexW
 uniform float uSpec;     // the glint on the very edge of the glass
 uniform float uBevel;    // how strongly the tilted rim is lit on the side facing the light and shaded on the other
 const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
 const float SPEC_W = 1.15;   // CSS px: how deep the glint reaches
+const float G_MID = ${RIM_MID.toFixed(2)};   // see RIM_MID and RIM_WIDE above
+const float G_WIDE = ${RIM_WIDE.toFixed(2)};
 const float CA_SCALE = 1.3;  // the five-colour fringe is spread to the same width as the old two-colour one
 const vec3 CW[5] = vec3[5](vec3(0.55, 0.05, 0.0), vec3(0.35, 0.25, 0.0), vec3(0.10, 0.40, 0.10), vec3(0.0, 0.25, 0.35), vec3(0.0, 0.05, 0.55)); // red, green, blue weight of each shift; every colour sums to 1
 const float CK[5] = float[5](1.0, 0.5, 0.0, -0.5, -1.0);
@@ -168,12 +173,12 @@ vec4 bspline(float v) {
   return vec4(x, y, z, w) * (1.0 / 6.0);
 }
 
-// The blurred picture at a spot. A blur texture that is smaller than the screen is stretched back up with four bilinear reads
-// that add up to a bicubic filter, so it stays smooth instead of showing the size of its texels.
-vec3 frostAt(vec2 p) {
+// A blurred copy of the picture at a spot. A blur texture that is smaller than the screen is stretched back up with four bilinear reads
+// that add up to a bicubic filter (cubic = 1), so it stays smooth instead of showing the size of its texels.
+vec3 readFrost(sampler2D tx, float cubic, vec2 p) {
   vec2 uv = clamp(p / uScreen, 0.0, 1.0);
-  if (gCubic < 0.5) return texture(uTex, uv).rgb;
-  vec2 sz = vec2(textureSize(uTex, 0));
+  if (cubic < 0.5) return texture(tx, uv).rgb;
+  vec2 sz = vec2(textureSize(tx, 0));
   vec2 tc = uv * sz - 0.5;
   vec2 fx = fract(tc);
   vec2 ix = floor(tc);
@@ -182,49 +187,48 @@ vec3 frostAt(vec2 p) {
   vec4 c = vec4(ix.x - 0.5, ix.x + 1.5, ix.y - 0.5, ix.y + 1.5);
   vec4 s = vec4(xc.x + xc.y, xc.z + xc.w, yc.x + yc.y, yc.z + yc.w);
   vec4 off = (c + vec4(xc.y, xc.w, yc.y, yc.w) / s) / sz.xxyy;
-  vec3 s0 = texture(uTex, off.xz).rgb;
-  vec3 s1 = texture(uTex, off.yz).rgb;
-  vec3 s2 = texture(uTex, off.xw).rgb;
-  vec3 s3 = texture(uTex, off.yw).rgb;
+  vec3 s0 = texture(tx, off.xz).rgb;
+  vec3 s1 = texture(tx, off.yz).rgb;
+  vec3 s2 = texture(tx, off.xw).rgb;
+  vec3 s3 = texture(tx, off.yw).rgb;
   return mix(mix(s3, s2, s.x / (s.x + s.y)), mix(s1, s0, s.x / (s.x + s.y)), s.z / (s.z + s.w));
 }
-
-// The picture at its own size (background-size: cover, like the screen-sized copy), at mip level lod.
-vec3 rawAt(vec2 p, float lod) {
-  float sc = max(uScreen.x / uImg.x, uScreen.y / uImg.y); // CSS px per picture pixel
-  vec2 px = (clamp(p, vec2(0.0), uScreen) - 0.5 * uScreen) / sc + 0.5 * uImg;
-  return textureLod(uRaw, px / uImg, lod).rgb;
+// The blurred picture at a spot, as the frost of this surface made it.
+vec3 frostAt(vec2 p) {
+  return readFrost(uTex, gCubic, p);
 }
-// Which mip level of the picture matches one device pixel of the glass when the lens stretches the picture by g (g > 1 squeezes more of it into
-// a pixel), plus the little softness the rim keeps.
-float rawLod(float g) {
-  float sc = max(uScreen.x / uImg.x, uScreen.y / uImg.y);
-  float perDev = 1.0 / (sc * uDpr); // picture pixels under one device pixel
-  return max(0.0, log2(max(1.0, (g + 3.5 * uSigRim) * perDev)));
+// The same where the lens squeezes the picture by g (1: not at all). The squeeze makes the frost g times finer on screen, so the picture is read from
+// a copy blurred about g times wider (the middle copy up to a squeeze of G_MID, the widest one from G_WIDE on, blended in between): the rim then
+// shows as much blur as the rest of the glass, instead of the picture's detail.
+vec3 frostBent(vec2 p, float g) {
+  vec3 c = frostAt(p);
+  if (g > 1.0) {
+    c = mix(c, readFrost(uTexM, uCubicM, p), clamp((g - 1.0) / (G_MID - 1.0), 0.0, 1.0));
+    if (g > G_MID) c = mix(c, readFrost(uTexW, uCubicW, p), clamp((g - G_MID) / (G_WIDE - G_MID), 0.0, 1.0));
+  }
+  return c;
 }
 
-// sw: how much of the crisp picture shows (0 = the frosted one). lod: the mip level of the crisp picture.
-vec3 backdrop0(vec2 p, float sw, float lod) {
+// g: how much the lens squeezes the picture at this spot (1 where it does not bend it).
+vec3 backdrop0(vec2 p, float g) {
   vec3 base = uBg;
   if (uGlowOn > 0.5) {
     vec2 e = (p - vec2(0.5 * uScreen.x, 0.14 * uScreen.y)) / (vec2(0.6, 0.5) * uScreen);
     base = mix(base, uGlow, 0.15 * clamp(1.0 - length(e) / 0.72, 0.0, 1.0));
   }
   if (uPic <= 0.0) return base;
-  vec3 pc = frostAt(p);
-  if (sw > 0.001 && uRawOn > 0.5) pc = mix(pc, rawAt(p, lod), sw);
-  return mix(base, pc, uPic);
+  return mix(base, frostBent(p, g), uPic);
 }
 
-vec3 backdrop(vec2 p, float sw, float lod) {
-  vec3 c = backdrop0(p, sw, lod);
+vec3 backdrop(vec2 p, float g) {
+  vec3 c = backdrop0(p, g);
   return uUnder > 0.5 ? underPanel(c) : c;
 }
 vec3 backdrop(vec2 p) {
-  return backdrop(p, 0.0, 0.0);
+  return backdrop(p, 1.0);
 }
 
-// The glass at one spot: the bent picture (frosted inside, crisp along the rim), with the rim reflection, the bevel's light and the edge glint over it
+// The glass at one spot: the bent picture (frosted all over, rim included), with the rim reflection, the bevel's light and the edge glint over it
 // (everything before the final CSS saturate/brightness).
 vec3 shade(vec2 p, float depth, vec2 n) {
   vec3 o;
@@ -233,18 +237,15 @@ vec3 shade(vec2 p, float depth, vec2 n) {
   if (uBent > 0.5) {
     float mag = t < 1.0 ? fall(1.0 - t) : 0.0;           // strongest on the rim, eases to nothing
     vec2 d = -uAmount * mag * n;                         // look from further in: the rim bends the picture inwards
-    // The rim is where the glass looks sharpest: the frost fades out towards the edge (to the picture's own detail), and the picture is read from
-    // its real pixels at the mip level that matches how much the lens squeezes it, not from a screen-sized copy that has already lost them.
-    float sw = uSharp * (1.0 - smoothstep(0.4, 1.0, t));
-    float g = abs(1.0 - uAmount * dfall(1.0 - min(t, 1.0)) / uBezel); // how far the lens stretches the picture here (1: not at all)
-    float lod = rawLod(max(g, 1.0));
+    // How far the lens squeezes the picture here (1: not at all). Where it squeezes, the rim reads a wider blur (frostBent), so the edge is as frosted as the box.
+    float g = max(abs(1.0 - uAmount * dfall(1.0 - min(t, 1.0)) / uBezel), 1.0);
     if (uCa <= 0.0) {
-      o = backdrop(p + d, sw, lod);
+      o = backdrop(p + d, g);
     } else {
       // Five shifts, each one reading a slightly different distance: red is pulled furthest, blue least, and the colours in between blend into a
       // smooth spectrum instead of two ghost copies.
       o = vec3(0.0);
-      for (int i = 0; i < 5; i++) o += CW[i] * backdrop(p + d * (1.0 + uCa * CA_SCALE * CK[i]), sw, lod);
+      for (int i = 0; i < 5; i++) o += CW[i] * backdrop(p + d * (1.0 + uCa * CA_SCALE * CK[i]), g);
     }
   } else {
     o = backdrop(p);
@@ -710,7 +711,9 @@ void main() {
         op = parseFloat(getComputedStyle(pic.opacityEl).opacity);
         if (!(op >= 0)) op = 0;
       }
-      const sig = `${bgText}|${glowText}|${light}|${op.toFixed(3)}`;
+      const tintText = cs.getPropertyValue('--ag-tint').trim(); // Settings > Customise > Transparency scales every tint, the panels' too (they are read below as underTint)
+      const solidText = cs.getPropertyValue('--ag-solid').trim(); // from 0 to 50 only this one moves (the tint is pushed to opaque), so it is part of the signature too
+      const sig = `${bgText}|${glowText}|${light}|${op.toFixed(3)}|${tintText}|${solidText}`;
       if (sig === env.sig) return false;
       env.sig = sig;
       if (bgText) env.bg = parseColor(bgText, env.bg);
@@ -835,8 +838,18 @@ void main() {
       sigmaLive = new Set();
       // the blurred copies first (making one binds its own framebuffer and textures), then every surface in one go
       const texFor = new Map();
+      const texMid = new Map(); // the same pictures blurred wider, for the rim of the surfaces that bend (frostBent)
+      const texWide = new Map();
       if (pic.ok && screenTex && env.pic > 0) {
-        for (const s of order) if (s.last && !texFor.has(s.d.blur)) texFor.set(s.d.blur, blurTexture(s.d.blur));
+        for (const s of order) {
+          if (!s.last) continue;
+          const b = s.d.blur;
+          if (!texFor.has(b)) texFor.set(b, blurTexture(b));
+          if (s.d.amount > 0 && !texMid.has(b)) {
+            texMid.set(b, blurTexture(b * RIM_MID));
+            texWide.set(b, blurTexture(b * RIM_WIDE));
+          }
+        }
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -855,17 +868,13 @@ void main() {
       // 3 taps a fraction of a pixel apart: the glass is worked out exactly, so this only takes the stair-step off a one-pixel rim (it used to
       // smear it over two or three)
       const softPx = Math.max(0.2, 0.4 / Math.min(2, Math.max(1, dpr)));
-      const rawOn = pic.ok && pic.tex && screenTex && env.pic > 0;
       gl.uniform1i(U('uTex'), 0);
-      gl.uniform1i(U('uRaw'), 1);
-      gl.uniform1f(U('uRawOn'), rawOn ? 1 : 0);
-      gl.uniform2f(U('uImg'), rawOn ? pic.w : 1, rawOn ? pic.h : 1);
-      if (rawOn) {
-        gl.activeTexture(gl.TEXTURE1); // the picture itself, for the crisp rim (the blurred copy of it goes on unit 0)
-        gl.bindTexture(gl.TEXTURE_2D, pic.tex.t);
-      }
+      gl.uniform1i(U('uTexM'), 1);
+      gl.uniform1i(U('uTexW'), 2);
       gl.activeTexture(gl.TEXTURE0);
       let bound = null;
+      let boundMid = null;
+      let boundWide = null;
       for (const s of order) {
         const p = s.last;
         if (!p) continue;
@@ -874,6 +883,20 @@ void main() {
         if (tex && tex.t !== bound) {
           gl.bindTexture(gl.TEXTURE_2D, tex.t);
           bound = tex.t;
+        }
+        const tm = texMid.get(d.blur); // only the surfaces that bend have these two (the others never read them)
+        const tw = texWide.get(d.blur);
+        if (tm && tm.t !== boundMid) {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, tm.t);
+          boundMid = tm.t;
+          gl.activeTexture(gl.TEXTURE0);
+        }
+        if (tw && tw.t !== boundWide) {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, tw.t);
+          boundWide = tw.t;
+          gl.activeTexture(gl.TEXTURE0);
         }
         const x0 = Math.floor(p.cl * dpr);
         const y0 = Math.floor((H - p.cb) * dpr);
@@ -906,9 +929,8 @@ void main() {
         gl.uniform1f(U('uOpacity'), p.op);
         gl.uniform1f(U('uSoft'), d.blur >= 4 ? 0 : softPx);
         gl.uniform1f(U('uCubic'), tex && tex.up ? 1 : 0);
-        // the rim keeps a fifth of the frost (none at Blur 0, where the whole glass is already clear), so the lens edge shows the picture's detail
-        gl.uniform1f(U('uSharp'), d.blur > 0.4 ? RIM_SHARP : 0);
-        gl.uniform1f(U('uSigRim'), d.blur * RIM_FROST * dpr);
+        gl.uniform1f(U('uCubicM'), tm && tm.up ? 1 : 0);
+        gl.uniform1f(U('uCubicW'), tw && tw.up ? 1 : 0);
         gl.uniform1f(U('uSpec'), d.panel ? 0.2 : 0.3);
         gl.uniform1f(U('uBevel'), d.panel ? 0.18 : 0.14);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

@@ -39,10 +39,13 @@ test('detail.css adds no animation or blur of its own', () => {
   assert.doesNotMatch(css, /@keyframes|animation\s*:|backdrop-filter|filter\s*:\s*blur/);
 });
 
-test('the battery icon in the header is bigger than the standard 18px icons', () => {
+test('the battery in the header is a slim rounded bar, wider than the standard 18px icons, with a fill the level is drawn in', () => {
   const css = read('css/app.css');
-  const m = /\.bat-ico\s*\{[^}]*width:\s*(\d+)px[^}]*height:\s*(\d+)px/.exec(css);
-  assert.ok(m, '.bat-ico has its own size');
-  assert.ok(+m[1] > 18 && +m[2] > 18, 'larger than the 18px default');
-  assert.ok(html.includes('class="ico bat-ico"'), 'the header battery uses it');
+  const m = /\.bat-track\s*\{[^}]*width:\s*(\d+)px[^}]*height:\s*(\d+)px/.exec(css);
+  assert.ok(m, '.bat-track has its own size');
+  assert.ok(+m[1] > 18, 'wider than the 18px default icon');
+  assert.ok(+m[2] < +m[1], 'slim: lower than it is wide');
+  assert.match(css, /\.bat-fill\s*\{[^}]*width:\s*0/, '.bat-fill is the level (its width is set from the reading)');
+  assert.ok(html.includes('class="bat-track"'), 'the header battery uses the bar');
+  assert.ok(html.includes('class="bat-fill" id="batFill"'), 'the header battery has the fill app.js sets');
 });

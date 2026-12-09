@@ -48,15 +48,71 @@ html.glass :is(.overlay, .upd) { animation-name: glassFade; }
    and below everything in it. Until js/glass.js has measured the panel (:not(.ag-panel)) it wears plain tinted glass.
    The big blocks are a LIGHTER glass than the controls: less tint, a fainter sheen, less saturation and darkening behind them, a
    gentler bend and a softer, thinner reflection (js/glass.js, PANEL), and a shadow that sits closer. Controls keep section 3. */
+/* Transparency (Settings > Theme > Liquid glass > Customise): js/glass.js puts two numbers on <html>, and every TINT below (the colour wash a surface
+   wears on top of its blur) is written as  old strength * --ag-tint + (the rest up to fully opaque) * --ag-solid:
+     --ag-tint   1 from 0 to 50, then falls to 0 at 100: how much of the old tint is left (0 is clear glass: only the blur, the bend and the lit edge);
+     --ag-solid  1 at 0, falls to 0 at 50, and stays 0 after that: how far the tint is pushed on to fully opaque (1 is solid glass, nothing shows through).
+   Only one of the two is ever away from its resting value (--ag-tint 1 and --ag-solid 0 is the tint the glass always had, the default at 50), so the sum
+   is always a straight line from the old tint to opaque on one side, and from the old tint to nothing on the other. Only the wash of a surface is
+   scaled: the sheen, the lit edge, the shadows, the "selected" fills, the lenses of the tabs, the segmented switches and the sliders, and the accent
+   buttons are not, so those stay readable at any setting. The surface colours come from --ag-surface, --ag-card and --ag-surface-2, which are the
+   usual colours at 50 and slide to their opaque twins (app.css, --surface-solid ...) as --ag-solid goes to 1. */
+html.glass {
+  --ag-tint: 1;
+  --ag-solid: 0;
+  --ag-surface: color-mix(in srgb, var(--surface-solid) calc(var(--ag-solid) * 100%), var(--surface));
+  --ag-card: color-mix(in srgb, var(--surface-2-solid) calc(var(--ag-solid) * 100%), var(--surface));
+  --ag-surface-2: color-mix(in srgb, var(--surface-hi-solid) calc(var(--ag-solid) * 100%), var(--surface-2));
+}
 html.glass {
   --ag-rim: inset 0 0 0 1px rgb(255 255 255 / 0.07); /* only a hairline: the bright, angled outline is the reflection in the filter */
 }
 html.glass[data-theme="light"] {
   --ag-rim: inset 0 0 0 1px rgb(20 28 50 / 0.06);
 }
+
+/* ---- 2b. The soft liquid glass shadow, for every surface ------------------------------------------------------------------
+   The slider lens (section 6) has the reference shadow: not a hard drop that hides under the glass, but a wide, faint halo all the way
+   round (the glass floats a little above the page) and a light contact shade close to the edge. Every other glass surface wears the same
+   shadow now, in five sizes so a small chip does not get the halo of a big box (each is "contact shade, halo"; the halo has a little
+   spread and no negative spread, which is what makes it show on every side and not only as a sliver under the edge):
+     --sh-sm       the smallest things: scroll thumb, switch, progress and battery tubes, the sliding highlight of a switcher
+     --sh-ctl      controls: buttons, pills, chips, dropdowns, inputs, the tab bar and its lens, window buttons
+     --sh-ctl-up   the same while hovered: lifted a little, the halo wider and softer (as the slider lens is while it is held)
+     --sh-card     cards and tiles: effect cards, the device box, the UI and language cards (= the slider lens at rest)
+     --sh-card-up  the same while hovered or picked (= the slider lens held)
+     --sh-pop      floating glass: menus, messages, dialogs, the apply bar
+     --sh-box      the big boxes (.group ...): the same halo, fainter, because a box is a lighter glass than a control
+   Dark glass casts black, light glass a dark blue-grey, as the lens does. */
+html.glass {
+  --sh-sm:      0 1px 2px rgb(0 0 0 / 0.2),  0 3px 10px 0 rgb(0 0 0 / 0.3);
+  --sh-ctl:     0 1px 3px rgb(0 0 0 / 0.2),  0 4px 16px 0 rgb(0 0 0 / 0.3);
+  --sh-ctl-up:  0 2px 6px rgb(0 0 0 / 0.2),  0 8px 24px 1px rgb(0 0 0 / 0.34);
+  --sh-card:    0 1px 4px rgb(0 0 0 / 0.22), 0 6px 22px 1px rgb(0 0 0 / 0.34);
+  --sh-card-up: 0 2px 8px rgb(0 0 0 / 0.2),  0 10px 34px 2px rgb(0 0 0 / 0.36);
+  --sh-pop:     0 2px 10px rgb(0 0 0 / 0.22), 0 14px 44px 2px rgb(0 0 0 / 0.4);
+  --sh-box:     0 1px 4px rgb(0 0 0 / 0.12), 0 8px 30px 0 rgb(0 0 0 / 0.24);
+}
+html.glass[data-theme="light"] {
+  --sh-sm:      0 1px 2px rgb(20 28 50 / 0.16),  0 3px 10px 0 rgb(20 28 50 / 0.24);
+  --sh-ctl:     0 1px 3px rgb(20 28 50 / 0.16),  0 4px 16px 0 rgb(20 28 50 / 0.24);
+  --sh-ctl-up:  0 2px 6px rgb(20 28 50 / 0.16),  0 8px 24px 1px rgb(20 28 50 / 0.28);
+  --sh-card:    0 1px 4px rgb(20 28 50 / 0.18), 0 6px 22px 1px rgb(20 28 50 / 0.28);
+  --sh-card-up: 0 2px 8px rgb(20 28 50 / 0.16), 0 10px 34px 2px rgb(20 28 50 / 0.3);
+  --sh-pop:     0 2px 10px rgb(20 28 50 / 0.18), 0 14px 44px 2px rgb(20 28 50 / 0.32);
+  --sh-box:     0 1px 4px rgb(20 28 50 / 0.1),  0 8px 30px 0 rgb(20 28 50 / 0.2);
+}
+/* A halo that wide would be cut off by the edge of the scrolling page area (it clips sideways, and its padding was 0 on the left and 2 px on the
+   right). So the area is made 18 px wider on each side and padded by the same amount: the content stays exactly where it was, the shadows of the
+   boxes at the edges have room to fade out. (The glass scroll bar keeps its place: js/glass.js reads the area's geometry.) */
+html.glass .panels,
+html.glass .shell[data-family="max"] #maxRoot:not([hidden]) {
+  margin-inline: -18px;
+  padding-inline: 18px 20px;
+}
 html.glass :is(.group, .help-body, .mx-exp, .eff-top):not(.ag-panel) {
-  background: color-mix(in srgb, var(--surface) 30%, transparent);
-  box-shadow: var(--ag-rim), 0 10px 26px -18px rgb(0 0 0 / 0.32);
+  background: color-mix(in srgb, var(--ag-surface) calc(30% * var(--ag-tint) + 70% * var(--ag-solid)), transparent);
+  box-shadow: var(--ag-rim), var(--sh-box);
 }
 /* The Effect heading (title, line under it, chips) is a glass card here too, like Classic's: before, it sat straight on the picture, so a
    bright or busy picture (or the tiles scrolling past) washed the text out. Same shape as the Classic card (lite.css); the glass layer
@@ -68,7 +124,7 @@ html.glass .ag-panel:hover {
   position: relative;
   z-index: 0;
   background: transparent;
-  box-shadow: 0 10px 28px -20px rgb(0 0 0 / 0.3);
+  box-shadow: var(--sh-box);
 }
 html.glass .ag-panel::after {
   content: "";
@@ -79,26 +135,26 @@ html.glass .ag-panel::after {
   pointer-events: none;
   background:
     linear-gradient(135deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0) 34%, rgb(255 255 255 / 0) 72%, rgb(255 255 255 / 0.04)), /* the sheen across the pane */
-    color-mix(in srgb, var(--surface) 16%, transparent);
+    color-mix(in srgb, var(--ag-surface) calc(16% * var(--ag-tint) + 84% * var(--ag-solid)), transparent);
   backdrop-filter: var(--ag-filter) saturate(1.3) brightness(0.99) !important; /* beats lite.css, which switches backdrops off */
   box-shadow: var(--ag-rim);
 }
 html.glass .stage.ag-panel::after {
   background:
     linear-gradient(135deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0) 34%, rgb(255 255 255 / 0) 72%, rgb(255 255 255 / 0.035)),
-    color-mix(in srgb, var(--surface) 12%, transparent);
+    color-mix(in srgb, var(--ag-surface) calc(12% * var(--ag-tint) + 88% * var(--ag-solid)), transparent);
 }
 html.glass[data-theme="light"] .ag-panel::after {
   background:
     linear-gradient(135deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0) 36%, rgb(255 255 255 / 0) 72%, rgb(255 255 255 / 0.12)),
-    rgb(255 255 255 / 0.12);
+    rgb(255 255 255 / calc(0.12 * var(--ag-tint) + 0.88 * var(--ag-solid)));
   backdrop-filter: var(--ag-filter) saturate(1.3) brightness(1.03) !important;
   box-shadow: var(--ag-rim);
 }
 html.glass[data-theme="light"] .stage.ag-panel::after {
   background:
     linear-gradient(135deg, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 36%, rgb(255 255 255 / 0) 72%, rgb(255 255 255 / 0.1)),
-    rgb(255 255 255 / 0.1);
+    rgb(255 255 255 / calc(0.1 * var(--ag-tint) + 0.9 * var(--ag-solid)));
 }
 
 /* The apply bar (the "Unsaved changes" bar) floats over the page and holds the Revert and Apply buttons, so it is a panel too: its glass is the ::after
@@ -107,20 +163,20 @@ html.glass[data-theme="light"] .stage.ag-panel::after {
    own layer. Its tint is a little stronger than a box's: it lies over cards and colour swatches, and its words must stay easy to read. */
 html.glass .applybar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 html.glass .applybar:not(.ag-panel) {
-  background: color-mix(in srgb, rgb(var(--pop)) 50%, transparent);
-  box-shadow: var(--ag-rim), 0 14px 32px rgb(var(--shade) / 0.35);
+  background: color-mix(in srgb, rgb(var(--pop)) calc(50% * var(--ag-tint) + 50% * var(--ag-solid)), transparent);
+  box-shadow: var(--ag-rim), var(--sh-pop);
 }
 html.glass .applybar.ag-panel,
 html.glass .applybar.ag-panel:hover {
   position: absolute;
   z-index: 5;
-  box-shadow: 0 14px 32px rgb(var(--shade) / 0.35);
+  box-shadow: var(--sh-pop);
 }
 html.glass .applybar.ag-panel::after,
 html.glass[data-theme="light"] .applybar.ag-panel::after {
   background:
     linear-gradient(135deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 34%, rgb(255 255 255 / 0) 72%, rgb(255 255 255 / 0.05)),
-    color-mix(in srgb, rgb(var(--pop)) 34%, transparent);
+    color-mix(in srgb, rgb(var(--pop)) calc(34% * var(--ag-tint) + 66% * var(--ag-solid)), transparent);
 }
 
 /* No lighting glow on the stage in Liquid glass: the glass behind the keyboard stays clear, so the picture shows through untinted.
@@ -134,10 +190,10 @@ html.glass .stage::before { content: none; }
 /* ---- 3. Refracting controls ------------------------------------------------------------------------------------- */
 html.glass .ag {
   backdrop-filter: var(--ag-filter) saturate(1.5) brightness(0.9) !important; /* beats lite.css, which switches backdrops off */
-  background: rgb(14 18 26 / 0.34); /* a dark tint keeps the labels readable over a bright picture */
-  box-shadow: var(--ag-rim), 0 6px 18px -8px rgb(0 0 0 / 0.4);
+  background: rgb(14 18 26 / calc(0.34 * var(--ag-tint) + 0.66 * var(--ag-solid))); /* a dark tint keeps the labels readable over a bright picture */
+  box-shadow: var(--ag-rim), var(--sh-ctl);
 }
-html.glass .ag:hover:not(:disabled) { background: rgb(14 18 26 / 0.46); }
+html.glass .ag:hover:not(:disabled) { background: rgb(14 18 26 / calc(0.46 * var(--ag-tint) + 0.54 * var(--ag-solid))); }
 html.glass .btn.primary.ag { background: color-mix(in srgb, rgb(var(--ctl-ink)) 38%, transparent); color: var(--text); }
 html.glass .btn.primary.ag:hover:not(:disabled) { background: color-mix(in srgb, rgb(var(--ctl-ink)) 52%, transparent); }
 html.glass .btn.primary.ag:disabled { background: rgb(255 255 255 / 0.06); color: var(--muted); }
@@ -146,10 +202,17 @@ html.glass .btn.ag:active:not(:disabled), html.glass .pill-btn.ag:active { trans
 
 html.glass[data-theme="light"] .ag {
   backdrop-filter: var(--ag-filter) saturate(1.5) brightness(1.06) !important;
-  background: rgb(255 255 255 / 0.3);
-  box-shadow: var(--ag-rim), 0 6px 18px -8px rgb(20 28 50 / 0.28);
+  background: rgb(255 255 255 / calc(0.3 * var(--ag-tint) + 0.7 * var(--ag-solid)));
 }
-html.glass[data-theme="light"] .ag:hover:not(:disabled) { background: rgb(255 255 255 / 0.34); }
+html.glass[data-theme="light"] .ag:hover:not(:disabled) { background: rgb(255 255 255 / calc(0.34 * var(--ag-tint) + 0.66 * var(--ag-solid))); }
+
+/* the soft shadow by size (section 2b): cards and tiles, floating menus and dialogs, small tubes; lifted while hovered */
+html.glass :is(.effect, .hm-dev, .sp-card, .lp-card).ag { box-shadow: var(--ag-rim), var(--sh-card); }
+html.glass :is(.effect, .hm-dev, .sp-card, .lp-card).ag:hover:not(:disabled) { box-shadow: var(--ag-rim), var(--sh-card-up); }
+html.glass :is(.sup-pop, .upd-card).ag { box-shadow: var(--ag-rim), var(--sh-pop); }
+html.glass .bat-bar.ag { box-shadow: var(--ag-rim), var(--sh-sm); }
+/* the buttons' hover (home.css) painted the Classic shadow over the glass one; here the hover lifts the soft halo instead */
+html.glass .btn.ag:hover:not(:disabled), html.glass .pill-btn.ag:hover:not(:disabled) { box-shadow: var(--ag-rim), var(--sh-ctl-up); }
 
 /* ---- 4. Tab bar: the lens that slides under the selected tab is glass too ----------------------------------------- */
 html.glass .tab-ind.ag, html.glass .tab-ind.ag:hover {
@@ -157,43 +220,45 @@ html.glass .tab-ind.ag, html.glass .tab-ind.ag:hover {
   backdrop-filter: var(--ag-filter) saturate(1.6) brightness(1.3) !important;
 }
 
-/* ---- 5. Switch: a rimmed glass pill with a big, rounded glass thumb -----------------------------------------------------
+/* ---- 5. Switch: a filled grey glass pill with a big, wide white glass thumb ----------------------------------------------
    Drawn entirely in CSS (js/glass.js leaves the switch out of its surfaces: it is too small to bend anything). Two parts:
-     the track  .switch::before is the frosted pill (::after is its rim), with a soft shadow under it;
-     the thumb  the <i>, almost as tall as the track and a bit wider than tall: frosted white glass with a gloss along the top,
-                a deeper shadow, and its own rim (its ::after). ::before is the gloss.
+     the track  .switch::before is the frosted pill, filled grey when off (not empty glass) and filled with the control colour
+                when on (::after is its rim), with a soft shadow under it;
+     the thumb  the <i>, almost as tall as the track (a 2 px gap all round) and about 1.5 times wider than tall, like the
+                reference: crisp white glass with a faint gloss along the top, a soft shadow, and its own rim (its ::after).
+                ::before is the gloss.
    The rims are not a uniform white line: each is a ring painted with an angled gradient, so the edge is brightest where it
    faces the light and falls away on the other side (the track is sunk, so its rim is shaded at the top left and lit at the
    bottom right; the thumb stands proud, so it is the other way round), like the bevels in the reference picture.
    While it is held the thumb swells and turns clear, like the slider lens below, and the track colour shows through it.
-   Off, the track is empty glass; on, it fills with the fixed control colour (--ctl-ink, never the keyboard light).
+   Off, the track is solid grey; on, it fills with the fixed control colour (--ctl-ink, never the keyboard light).
    Every size comes from the variables on .switch, so the whole control can be rescaled in one place. */
 html.glass {
-  --sw-rim-a: rgb(0 0 0 / 0.45);            /* track rim: the shaded edge (top left) ... */
+  --sw-rim-a: rgb(0 0 0 / 0.3);             /* track rim: the shaded edge (top left) ... */
   --sw-rim-b: rgb(255 255 255 / 0.1);       /* ... the middle ... */
-  --sw-rim-c: rgb(255 255 255 / 0.42);      /* ... and the lit edge (bottom right) */
-  --sw-deep: rgb(0 0 0 / 0.34);             /* the inner shade at the top left of the empty track */
-  --sw-lip: rgb(255 255 255 / 0.16);        /* the light caught at its lower right */
-  --sw-track-a: rgb(255 255 255 / 0.15);    /* empty track, top */
-  --sw-track-b: rgb(255 255 255 / 0.05);    /* empty track, bottom */
+  --sw-rim-c: rgb(255 255 255 / 0.36);      /* ... and the lit edge (bottom right) */
+  --sw-deep: rgb(0 0 0 / 0.26);             /* the inner shade at the top left of the off track */
+  --sw-lip: rgb(255 255 255 / 0.14);        /* the light caught at its lower right */
+  --sw-track-a: rgb(142 150 172 / 0.58);    /* off track (filled grey), top */
+  --sw-track-b: rgb(120 128 152 / 0.5);     /* off track, bottom */
   --sw-drop: rgb(0 0 0 / 0.5);              /* shadow under the track */
   --sw-shade: rgb(0 0 0 / 0.55);            /* shadow under the thumb */
 }
 html.glass[data-theme="light"] {
-  --sw-rim-a: rgb(20 28 50 / 0.34);
-  --sw-rim-b: rgb(255 255 255 / 0.5);
-  --sw-rim-c: rgb(255 255 255 / 0.95);
-  --sw-deep: rgb(20 28 50 / 0.22);
-  --sw-lip: rgb(255 255 255 / 0.8);
-  --sw-track-a: rgb(20 28 50 / 0.07);
-  --sw-track-b: rgb(20 28 50 / 0.16);
+  --sw-rim-a: rgb(20 28 50 / 0.14);
+  --sw-rim-b: rgb(255 255 255 / 0.3);
+  --sw-rim-c: rgb(255 255 255 / 0.8);
+  --sw-deep: rgb(20 28 50 / 0.16);
+  --sw-lip: rgb(255 255 255 / 0.6);
+  --sw-track-a: rgb(166 171 187 / 0.97);
+  --sw-track-b: rgb(184 189 203 / 0.97);
   --sw-drop: rgb(20 28 50 / 0.34);
   --sw-shade: rgb(20 28 50 / 0.42);
 }
 html.glass .switch {
-  --sw-w: 72px;
+  --sw-w: 68px;
   --sw-h: 30px;
-  --kw: 34px;   /* thumb, resting */
+  --kw: 40px;   /* thumb, resting: 1.54 x its height, 59% of the track (as in the reference) */
   --kh: 26px;
   --pad: 2px;   /* gap between the thumb and the rim of the track */
   --grow: 8px;  /* how much wider the thumb gets while it is held */
@@ -220,7 +285,7 @@ html.glass .switch::before {
   box-shadow:
     inset 1px 2px 3px var(--sw-deep),
     inset -1px -2px 3px var(--sw-lip),
-    0 8px 14px -8px var(--sw-drop);
+    var(--sh-sm);
   transition: background 0.3s, box-shadow 0.3s;
 }
 html.glass .switch::after {
@@ -235,7 +300,8 @@ html.glass .switch[aria-checked="true"]::before {
   box-shadow:
     inset 1px 2px 3px rgb(0 0 0 / 0.28),
     inset -1px -2px 3px rgb(255 255 255 / 0.3),
-    0 8px 14px -8px color-mix(in srgb, rgb(var(--ctl-ink)) 70%, black);
+    var(--sh-sm),
+    0 4px 16px -2px color-mix(in srgb, rgb(var(--ctl-ink)) 45%, transparent);
 }
 html.glass .switch[aria-checked="true"] {
   --sw-rim-a: rgb(0 0 0 / 0.32);
@@ -250,13 +316,12 @@ html.glass .switch i {
   width: var(--kw);
   height: var(--kh);
   border-radius: 999px;
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.94), rgb(255 255 255 / 0.78));
+  background: linear-gradient(180deg, rgb(255 255 255 / 1), rgb(255 255 255 / 0.92));
   backdrop-filter: blur(3px) saturate(1.6) brightness(1.1) !important;
   box-shadow:
-    0 0 0 0.5px rgb(0 0 0 / 0.14),                 /* a hairline that keeps it readable on a light page */
-    inset 0 -3px 5px rgb(120 130 150 / 0.16),      /* the face falls away towards the bottom */
-    0 6px 11px -3px var(--sw-shade),
-    0 1px 2px rgb(0 0 0 / 0.22);
+    0 0 0 0.5px rgb(0 0 0 / 0.12),                 /* a hairline that keeps it readable on a light page */
+    inset 0 -3px 5px rgb(120 130 150 / 0.12),      /* the face falls away towards the bottom */
+    var(--sh-sm);
   transition: transform 0.45s var(--spring), width 0.3s var(--spring), background 0.25s, box-shadow 0.25s;
 }
 /* gloss along the top and a little bounce light along the bottom edge (::before), and the angled rim (::after) */
@@ -294,7 +359,7 @@ html.glass .switch:active i {
     0 0 0 0.5px rgb(0 0 0 / 0.1),
     inset 0 0 10px rgb(var(--ctl) / 0.28),
     0 0 12px rgb(var(--ctl) / 0.2),
-    0 10px 16px -4px var(--sw-shade);
+    var(--sh-ctl-up);
 }
 html.glass .switch:active i::before { opacity: 0.35; }
 html.glass .switch[aria-checked="true"]:active i { transform: translateX(calc(var(--run) - var(--grow))); }
@@ -310,22 +375,30 @@ html.glass .switch.flip { animation-name: glassSwRing; }
    into a clear lens that bends the track under it (js/glass.js adds the .range-lens next to each slider and toggles .held).
    The native thumb stays (invisible, same size as the resting pill) so dragging, keys and screen readers keep working. */
 html.glass :is(.range-wrap, .bg-opacity) { position: relative; } /* the lens is placed against this */
-html.glass .range { --th: 42px; height: 44px; }
+html.glass .range { --th: 48px; height: 44px; } /* --th: the width of the resting pill (48 x 25, a stadium about 1.9 : 1) */
 html.glass .range::-webkit-slider-runnable-track {
   height: 10px;
-  /* --vf is where the lens is drawn (js/glass.js: it follows the pointer smoothly, not step by step); --pf, the value's own position, is the fallback */
-  background: linear-gradient(to right, rgb(var(--ctl)) calc(var(--th) / 2 + (100% - var(--th)) * var(--vf, var(--pf))), rgb(var(--ink) / 0.2) 0);
+  --cr: 5px; /* the radius of the fill's rounded end: half the track's height, so the end is a full half circle (as on iOS) */
+  /* --vf is where the lens is drawn (js/glass.js: it follows the pointer smoothly, not step by step); --pf, the value's own position, is the fallback.
+     --fe is where the fill ends: under the middle of the thumb. */
+  --fe: calc(var(--th) / 2 + (100% - var(--th)) * var(--vf, var(--pf)));
+  /* three layers, top to bottom: the rounded end (a half circle), the straight part of the fill up to it, and the empty track under both.
+     The track's own rounded ends clip the fill at the start. Through the held lens the fill now ends in a round cap, not a straight cut. */
+  background:
+    radial-gradient(circle at calc(var(--fe) - var(--cr)) 50%, rgb(var(--ctl)) calc(var(--cr) - 0.6px), rgb(var(--ctl) / 0) var(--cr)),
+    linear-gradient(to right, rgb(var(--ctl)) calc(var(--fe) - var(--cr)), rgb(var(--ctl) / 0) 0),
+    rgb(var(--ink) / 0.2);
   box-shadow: none;
 }
 html.glass .range::-webkit-slider-thumb,
 html.glass .range:hover:not(:disabled)::-webkit-slider-thumb,
 html.glass .range:active:not(:disabled)::-webkit-slider-thumb,
 html.glass .range:focus-visible::-webkit-slider-thumb {
-  width: 42px;
-  height: 28px;
-  margin-top: -9px;
+  width: 48px;
+  height: 25px;
+  margin-top: -7.5px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 999px;
   background: transparent;
   box-shadow: none;
   transform: none;
@@ -333,8 +406,8 @@ html.glass .range:focus-visible::-webkit-slider-thumb {
 html.glass .range:disabled + .range-lens { opacity: 0.45; }
 
 html.glass .range-lens {
-  --lw: 66px; /* the swollen size; the resting pill is this shrunk to 42 x 28 */
-  --lh: 44px;
+  --lw: 76px; /* the swollen size, a stadium about 1.9 : 1; the resting pill is this shrunk to 48 x 25 */
+  --lh: 40px;
   position: absolute;
   left: 0;
   top: 0;
@@ -343,7 +416,7 @@ html.glass .range-lens {
   height: var(--lh);
   margin: calc(var(--lh) / -2) 0 0 calc(var(--lw) / -2);
   translate: var(--lx, 0px) var(--ly, 0px); /* js/glass.js: the middle of the thumb */
-  scale: 0.636;
+  scale: 0.632;
   overflow: hidden;
   border-radius: 999px;
   pointer-events: none;
@@ -372,9 +445,9 @@ html.glass[data-theme="light"] .range-lens {
   --lens-shade: 0 1px 4px rgb(20 28 50 / 0.18), 0 6px 22px 1px rgb(20 28 50 / 0.28);
   --lens-shade-held: 0 2px 8px rgb(20 28 50 / 0.16), 0 10px 34px 2px rgb(20 28 50 / 0.3);
 }
-/* at rest: frosted, almost solid, white rim */
+/* at rest: a solid white pill (nothing of the track shows through); held, it fades to clear glass (the 0.3s background transition) */
 html.glass .range-lens.ag {
-  background: rgb(255 255 255 / 0.9);
+  background: rgb(255 255 255);
   backdrop-filter: var(--ag-filter) saturate(1.4) brightness(1.15) !important;
   box-shadow: var(--ag-rim), var(--lens-shade);
 }
@@ -388,7 +461,7 @@ html.glass .range-lens.ag.held {
 html.glass .range:focus-visible + .range-lens.ag:not(.held) { box-shadow: var(--ag-rim), 0 0 0 4px rgb(var(--ctl) / 0.45), var(--lens-shade); }
 
 html.glass[data-theme="light"] .range-lens.ag {
-  background: rgb(255 255 255 / 0.95);
+  background: rgb(255 255 255);
   box-shadow: var(--ag-rim), var(--lens-shade);
 }
 html.glass[data-theme="light"] .range-lens.ag.held {
@@ -423,13 +496,13 @@ html.glass .ag-scroll-thumb {
   border-radius: 999px;
   opacity: 0.7;
   background: rgb(255 255 255 / 0.14);
-  box-shadow: var(--ag-rim), 0 4px 12px -4px rgb(0 0 0 / 0.5);
+  box-shadow: var(--ag-rim), var(--sh-sm);
   transition: opacity 0.25s, background 0.25s, box-shadow 0.25s;
 }
 html.glass .ag-scroll-thumb.ag {
   background: rgb(255 255 255 / 0.12);
   backdrop-filter: var(--ag-filter) saturate(1.7) brightness(1.25) !important; /* beats lite.css, which switches backdrops off */
-  box-shadow: var(--ag-rim), 0 4px 12px -4px rgb(0 0 0 / 0.5);
+  box-shadow: var(--ag-rim), var(--sh-sm);
 }
 html.glass :is(.ag-scroll:hover, .ag-scroll.busy, .ag-scroll.held) .ag-scroll-thumb { opacity: 1; }
 html.glass :is(.ag-scroll:hover, .ag-scroll.held) .ag-scroll-thumb.ag {
@@ -438,12 +511,12 @@ html.glass :is(.ag-scroll:hover, .ag-scroll.held) .ag-scroll-thumb.ag {
     var(--ag-rim),
     inset 0 0 8px rgb(var(--ctl) / 0.3),
     0 0 12px rgb(var(--ctl) / 0.28),
-    0 6px 14px -4px rgb(0 0 0 / 0.55);
+    var(--sh-ctl);
 }
 html.glass[data-theme="light"] .ag-scroll-thumb.ag {
   background: rgb(255 255 255 / 0.4);
   backdrop-filter: var(--ag-filter) saturate(1.6) brightness(1.06) !important;
-  box-shadow: var(--ag-rim), 0 4px 12px -4px rgb(20 28 50 / 0.4);
+  box-shadow: var(--ag-rim), var(--sh-sm);
 }
 html.glass[data-theme="light"] :is(.ag-scroll:hover, .ag-scroll.held) .ag-scroll-thumb.ag {
   background: rgb(255 255 255 / 0.55);
@@ -451,7 +524,7 @@ html.glass[data-theme="light"] :is(.ag-scroll:hover, .ag-scroll.held) .ag-scroll
     var(--ag-rim),
     inset 0 0 8px rgb(var(--ctl) / 0.25),
     0 0 12px rgb(var(--ctl) / 0.22),
-    0 6px 14px -4px rgb(20 28 50 / 0.45);
+    var(--sh-ctl);
 }
 
 /* ---- 6c. Update progress bar: a glass tube filled with glass "liquid" -----------------------------------------------------
@@ -463,7 +536,7 @@ html.glass[data-theme="light"] :is(.ag-scroll:hover, .ag-scroll.held) .ag-scroll
 html.glass .upd-bar { height: 12px; }
 html.glass .upd-bar.ag {
   background: rgb(var(--ink) / 0.14);
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4), var(--ag-rim);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4), var(--ag-rim), var(--sh-sm);
 }
 html.glass .upd-bar i {
   position: relative;
@@ -489,7 +562,7 @@ html.glass .upd-bar i::after { /* the streak of light along the top of the glass
 }
 html.glass[data-theme="light"] .upd-bar.ag {
   background: rgb(var(--ink) / 0.1);
-  box-shadow: inset 0 1px 2px rgb(20 28 50 / 0.18), var(--ag-rim);
+  box-shadow: inset 0 1px 2px rgb(20 28 50 / 0.18), var(--ag-rim), var(--sh-sm);
 }
 html.glass[data-theme="light"] .upd-bar i {
   background: linear-gradient(to bottom, rgb(var(--ctl-ink) / 0.95), rgb(var(--ctl-ink) / 0.72));
@@ -512,37 +585,37 @@ html.glass .text-in { padding: 0 16px; }
 
 /* ---- 8. Cards, chips and small buttons: refracting too, each keeping its own states ------------------------------------ */
 /* effect cards */
-html.glass .effect.ag { background: color-mix(in srgb, var(--surface) 40%, transparent); }
+html.glass .effect.ag { background: color-mix(in srgb, var(--ag-card) calc(40% * var(--ag-tint) + 60% * var(--ag-solid)), transparent); }
 html.glass .effect.ag:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--surface-2) 52%, transparent);
-  box-shadow: var(--ag-rim), 0 12px 24px -16px rgb(var(--shade) / 0.75);
+  background: color-mix(in srgb, var(--ag-surface-2) calc(52% * var(--ag-tint) + 48% * var(--ag-solid)), transparent);
+  box-shadow: var(--ag-rim), var(--sh-card-up);
 }
 html.glass .effect.ag[aria-checked="true"],
 html.glass .effect.ag[aria-checked="true"]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--surface-2) 52%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--accent), 0 10px 26px -16px rgb(var(--glow) / 0.8);
+  background: color-mix(in srgb, var(--ag-surface-2) calc(52% * var(--ag-tint) + 48% * var(--ag-solid)), transparent);
+  box-shadow: inset 0 0 0 1.5px var(--accent), var(--sh-card), 0 10px 28px -12px rgb(var(--glow) / 0.5);
 }
 /* device tiles, the two cards of the UI question, messages */
-html.glass .hm-dev.ag { background: color-mix(in srgb, rgb(var(--tile)) 40%, transparent); }
-html.glass :is(.sp-card, .lp-card).ag { background: color-mix(in srgb, rgb(var(--tile)) 40%, transparent); }
+html.glass .hm-dev.ag { background: color-mix(in srgb, rgb(var(--tile)) calc(40% * var(--ag-tint) + 60% * var(--ag-solid)), transparent); }
+html.glass :is(.sp-card, .lp-card).ag { background: color-mix(in srgb, rgb(var(--tile)) calc(40% * var(--ag-tint) + 60% * var(--ag-solid)), transparent); }
 html.glass .lp-card.ag[aria-checked="true"],
 html.glass .lp-card.ag[aria-checked="true"]:hover:not(:disabled) {
-  background: color-mix(in srgb, rgb(var(--tile)) 40%, transparent);
-  box-shadow: inset 0 0 0 2px var(--accent), 0 16px 34px -18px rgb(var(--glow) / 0.8);
+  background: color-mix(in srgb, rgb(var(--tile)) calc(40% * var(--ag-tint) + 60% * var(--ag-solid)), transparent);
+  box-shadow: inset 0 0 0 2px var(--accent), var(--sh-card-up), 0 12px 34px -14px rgb(var(--glow) / 0.5);
 }
 html.glass .sp-card.ag[aria-checked="true"],
 html.glass .sp-card.ag[aria-checked="true"]:hover:not(:disabled) {
-  background: color-mix(in srgb, rgb(var(--tile)) 40%, transparent);
-  box-shadow: inset 0 0 0 2px var(--accent), 0 16px 34px -18px rgb(var(--glow) / 0.8);
+  background: color-mix(in srgb, rgb(var(--tile)) calc(40% * var(--ag-tint) + 60% * var(--ag-solid)), transparent);
+  box-shadow: inset 0 0 0 2px var(--accent), var(--sh-card-up), 0 12px 34px -14px rgb(var(--glow) / 0.5);
 }
-html.glass .toast.ag { background: rgb(14 18 26 / 0.42); }
-html.glass[data-theme="light"] .toast.ag { background: rgb(255 255 255 / 0.5); }
-html.glass .toast.ag { box-shadow: inset 3px 0 0 var(--accent), var(--ag-rim), 0 14px 32px rgb(var(--shade) / 0.35); }
-html.glass .toast.ag[data-k="ok"] { box-shadow: inset 3px 0 0 var(--ok), var(--ag-rim), 0 14px 32px rgb(var(--shade) / 0.35); }
-html.glass .toast.ag[data-k="warn"] { box-shadow: inset 3px 0 0 var(--warn), var(--ag-rim), 0 14px 32px rgb(var(--shade) / 0.35); }
-html.glass .toast.ag[data-k="bad"] { box-shadow: inset 3px 0 0 var(--bad), var(--ag-rim), 0 14px 32px rgb(var(--shade) / 0.35); }
+html.glass .toast.ag { background: rgb(14 18 26 / calc(0.42 * var(--ag-tint) + 0.58 * var(--ag-solid))); }
+html.glass[data-theme="light"] .toast.ag { background: rgb(255 255 255 / calc(0.5 * var(--ag-tint) + 0.5 * var(--ag-solid))); }
+html.glass .toast.ag { box-shadow: inset 3px 0 0 var(--accent), var(--ag-rim), var(--sh-pop); }
+html.glass .toast.ag[data-k="ok"] { box-shadow: inset 3px 0 0 var(--ok), var(--ag-rim), var(--sh-pop); }
+html.glass .toast.ag[data-k="warn"] { box-shadow: inset 3px 0 0 var(--warn), var(--ag-rim), var(--sh-pop); }
+html.glass .toast.ag[data-k="bad"] { box-shadow: inset 3px 0 0 var(--bad), var(--ag-rim), var(--sh-pop); }
 /* the Support menu and the update dialogs: floating glass with a stronger tint so the text stays easy to read */
-html.glass :is(.sup-pop, .upd-card).ag { background: color-mix(in srgb, rgb(var(--pop)) 46%, transparent); }
+html.glass :is(.sup-pop, .upd-card).ag { background: color-mix(in srgb, rgb(var(--pop)) calc(46% * var(--ag-tint) + 54% * var(--ag-solid)), transparent); }
 html.glass .upd-bar.ag { background: rgb(var(--ink) / 0.16); }
 /* the message over the keyboard picture (no keyboard, connecting, asleep): a light scrim over the glass stage, not a dark slab */
 html.glass .overlay { background: rgb(var(--scrim) / 0.5); }
@@ -553,20 +626,23 @@ html.glass .sb-fx.ag { background: color-mix(in srgb, rgb(var(--ctl)) 22%, trans
 html.glass .day.ag[aria-pressed="true"] { background: rgb(var(--ink) / 0.2); }
 html.glass .ka-chip.ag:is([aria-selected="true"], [aria-pressed="true"]) {
   background: rgb(var(--ink) / 0.16);
-  box-shadow: inset 0 0 0 1.5px rgb(var(--glow) / 0.75), 0 6px 18px -8px rgb(0 0 0 / 0.4);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--glow) / 0.75), var(--sh-ctl);
 }
-html.glass .ka-key.ag[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ok), 0 6px 18px -8px rgb(0 0 0 / 0.4); }
+html.glass .ka-key.ag[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ok), var(--sh-ctl); }
 /* inputs keep their focus and error rings */
-html.glass :is(.text-in, .select).ag:focus { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(var(--glow) / 0.2), 0 6px 18px -8px rgb(0 0 0 / 0.4); }
-html.glass .text-in.ag[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--bad), 0 6px 18px -8px rgb(0 0 0 / 0.4); }
+html.glass :is(.text-in, .select).ag:focus { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(var(--glow) / 0.2), var(--sh-ctl); }
+html.glass .text-in.ag[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--bad), var(--sh-ctl); }
 /* the battery bar is a glass tube; its fill sits inside */
-html.glass .bat-bar.ag { background: rgb(14 18 26 / 0.3); }
-html.glass[data-theme="light"] .bat-bar.ag { background: rgb(255 255 255 / 0.3); }
+html.glass .bat-bar.ag { background: rgb(14 18 26 / calc(0.3 * var(--ag-tint) + 0.7 * var(--ag-solid))); }
+html.glass[data-theme="light"] .bat-bar.ag { background: rgb(255 255 255 / calc(0.3 * var(--ag-tint) + 0.7 * var(--ag-solid))); }
 
 /* ---- 9. Accessibility: no see-through glass when the system asks for it ------------------------------------------------ */
 @media (prefers-reduced-transparency: reduce) {
   html.glass .ag, html.glass .range-lens.ag, html.glass .range-lens.ag.held, html.glass .ag-panel::after { backdrop-filter: none !important; background: var(--surface); }
   html.glass .ag, html.glass .ag-panel::after { box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.22); } /* no see-through glass, so no reflection: a plain edge instead */
+  html.glass :is(.effect, .hm-dev, .sp-card, .lp-card, .sup-pop, .upd-card, .bat-bar).ag,
+  html.glass :is(.effect, .hm-dev, .sp-card, .lp-card).ag:hover:not(:disabled),
+  html.glass :is(.btn, .pill-btn).ag:hover:not(:disabled) { box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.22); } /* the size tiers of the soft shadow (section 2b) keep the plain edge too */
   html.glass .ag-scroll-thumb.ag, html.glass :is(.ag-scroll:hover, .ag-scroll.held) .ag-scroll-thumb.ag { backdrop-filter: none !important; background: rgb(var(--ink) / 0.5); }
   /* the switch: a plain track and a solid thumb, same shape and rim */
   html.glass .switch::before, html.glass .switch i, html.glass .switch:active i { backdrop-filter: none !important; }
@@ -580,8 +656,8 @@ html.glass[data-theme="light"] .bat-bar.ag { background: rgb(255 255 255 / 0.3);
 html.glass .sel-pop { padding: 6px; border-radius: 22px; animation-name: glassSelIn; }
 html.glass .sel-pop[data-side="up"] { animation-name: glassSelInUp; }
 html.glass .sel-pop:not(.ag) { visibility: hidden; }
-html.glass .sel-pop.ag { background: color-mix(in srgb, rgb(var(--pop)) 60%, transparent); box-shadow: var(--ag-rim), 0 18px 40px -12px rgb(0 0 0 / 0.5); }
-html.glass[data-theme="light"] .sel-pop.ag { box-shadow: var(--ag-rim), 0 18px 40px -12px rgb(20 28 50 / 0.3); }
+html.glass .sel-pop.ag { background: color-mix(in srgb, rgb(var(--pop)) calc(60% * var(--ag-tint) + 40% * var(--ag-solid)), transparent); box-shadow: var(--ag-rim), var(--sh-pop); }
+html.glass[data-theme="light"] .sel-pop.ag { box-shadow: var(--ag-rim), var(--sh-pop); }
 html.glass .sel-list { gap: 2px; scrollbar-color: rgb(255 255 255 / 0.35) transparent; }
 html.glass[data-theme="light"] .sel-list { scrollbar-color: rgb(20 28 50 / 0.3) transparent; }
 html.glass .sel-item { min-height: 34px; padding: 0 14px 0 16px; border-radius: 999px; transition: background 0.14s, box-shadow 0.14s; }
@@ -590,7 +666,7 @@ html.glass[data-theme="light"] .sel-item.is-active { background: rgb(255 255 255
 html.glass .sel-item[aria-selected="true"] { background: color-mix(in srgb, rgb(var(--glow)) 24%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
 html.glass .sel-item[aria-selected="true"].is-active { background: color-mix(in srgb, rgb(var(--glow)) 34%, transparent); }
 /* the dropdown while its menu is open keeps the focus ring */
-html.glass .select.ag[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(var(--glow) / 0.2), 0 6px 18px -8px rgb(0 0 0 / 0.4); }
+html.glass .select.ag[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px rgb(var(--glow) / 0.2), var(--sh-ctl); }
 @keyframes glassSelIn { from { transform: translateY(-6px) scale(0.97); } }
 @keyframes glassSelInUp { from { transform: translateY(6px) scale(0.97); } }
 @media (prefers-reduced-transparency: reduce) {

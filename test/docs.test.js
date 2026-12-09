@@ -33,7 +33,7 @@ test('the README keeps its note about updating the screenshots when the UI chang
   const note = readme.match(/<!--([\s\S]*?)-->/);
   assert.ok(note, 'an HTML comment at the top of the README');
   assert.match(note[1], /screenshots/i);
-  assert.match(note[1], /UI changes/i);
+  assert.match(note[1], /UI change/i); // "UI change" or "UI changes"
   assert.match(note[1], /npm run screenshots/);
 });
 
